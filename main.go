@@ -35,7 +35,7 @@ func main() {
 	data := flag.String("data", "", "data dir (default: user config dir)")
 	cacheDir := flag.String("cache", "", "video cache dir (default: user cache dir)")
 	cacheGB := flag.Float64("cache-gb", 3, "video cache size cap in GB")
-	kiosk := flag.Bool("kiosk", false, "serve and open the browser fullscreen on the TV page (her screen)")
+	kiosk := flag.Bool("kiosk", false, "serve and open the browser fullscreen on the TV page")
 	install := flag.Bool("install", false, "install a desktop launcher and icon (Linux), then exit")
 	flag.Parse()
 

@@ -16,7 +16,7 @@ import (
 )
 
 // Prefs for the dedicated kiosk Firefox profile. The important ones allow autoplay with sound (a remote's "next"
-// must start her TV without anyone touching her screen); the rest keep first-run, update and restore prompts out.
+// must start the TV without anyone touching its screen); the rest keep first-run, update and restore prompts out.
 const firefoxPrefs = `user_pref("media.autoplay.default", 0);
 user_pref("media.autoplay.blocking_policy", 0);
 user_pref("media.block-autoplay-until-in-foreground", false);
@@ -113,7 +113,7 @@ func waitReady(port int, timeout time.Duration) error {
 	return fmt.Errorf("server did not come up on port %d", port)
 }
 
-// runKiosk serves and opens the browser fullscreen on her TV page (/?screen). When the browser exits, so does the app.
+// runKiosk serves and opens the browser fullscreen on the TV page (/?screen). When the browser exits, so does the app.
 func runKiosk(srv *http.Server, port int, dataDir string) {
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()

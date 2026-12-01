@@ -134,7 +134,7 @@ export default function Kid() {
   const [loaded, setLoaded] = useState(false)
   const [tuning, setTuning] = useState(false)
   const [open, setOpen] = useState(false)
-  // Volume is per device and remembered. -1 is muted: a remote starts muted the first time, her screen never is.
+  // Volume is per device and remembered. -1 is muted: a remote starts muted the first time, the ?screen page never is.
   const [level, setLevel] = useState<number>(() => {
     const saved = localStorage.getItem('lr-volume')
     if (saved !== null && !Number.isNaN(+saved)) return screen && +saved < 0 ? 4 : Math.max(-1, Math.min(6, +saved))
@@ -164,7 +164,7 @@ export default function Kid() {
   const [pop, setPop] = useState<Video | null>(null)
   const [flip, setFlip] = useState(false)
   const [isDraft, setIsDraft] = useState(false)
-  // Once a tab has been in edit mode it keeps the switch, so you can flip back. Her ?screen page never shows it.
+  // Once a tab has been in edit mode it keeps the switch, so you can flip back. The ?screen page never shows it.
   const [unlocked, setUnlocked] = useState(sessionStorage.getItem('lr-admin') === '1')
   const creating = useRef<Promise<number> | null>(null)
 
@@ -407,7 +407,7 @@ export default function Kid() {
   const setFromX = (e: React.PointerEvent) => {
     const r = volRef.current!.getBoundingClientRect()
     const i = Math.max(0, Math.min(6, Math.floor(((e.clientX - r.left) / r.width) * 7)))
-    // Tapping the lowest segment again mutes (and unmutes); her screen has no mute.
+    // Tapping the lowest segment again mutes (and unmutes); the ?screen page has no mute.
     setLevel(!screen && i === 0 && level === 0 ? -1 : i)
   }
 

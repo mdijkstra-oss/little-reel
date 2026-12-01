@@ -1,12 +1,12 @@
 # Little Reel
 
-A toy TV for a small child. She taps a big picture button and a video plays.
+A toy TV for a small child. A big picture button, a tap, and a video plays.
 
-It plays a set of YouTube videos you picked yourself: no search, no recommendations, no ads, no shorts, no comments, no way out to the rest of YouTube. You build the playlists on your own computer; the laptop she uses only plays them.
+It plays a set of YouTube videos you picked yourself: no search, no recommendations, no ads, no shorts, no comments, no way out to the rest of YouTube. You build the playlists on your own computer; the laptop the TV runs on (the "TV laptop") only plays them.
 
 ![The player](images/player.png)
 
-## What she sees
+## What the child sees
 
 - **A toy TV on a sky.** Sun and clouds by day, moon and stars at night.
 - **Playlists are round picture buttons.** Tap the big round button and the other playlists fan out around it. Tap one and a random video from it plays. Videos keep playing one after the other, never repeating the last few.
@@ -22,7 +22,7 @@ It plays a set of YouTube videos you picked yourself: no search, no recommendati
 
 ## What you see: edit mode
 
-Open `/admin`, for example `http://her-laptop:8080/admin`. It is the same TV, but the screen becomes a playlist manager. The EDIT/PLAY switch on the side of the TV flips between edit mode and normal mode. It only appears in a browser tab that has been in edit mode, never on her screen.
+Open `/admin`, for example `http://tv-laptop:8080/admin`. It is the same TV, but the screen becomes a playlist manager. The EDIT/PLAY switch on the side of the TV flips between edit mode and normal mode. It only appears in a browser tab that has been in edit mode, never on the TV laptop.
 
 ![Edit mode, circle menu](images/edit-menu.png)
 
@@ -36,11 +36,11 @@ Open `/admin`, for example `http://her-laptop:8080/admin`. It is the same TV, bu
 
 ### Remote control
 
-Any other page on `/` is a remote for her TV. It shows the same thing, muted at first, and next, back, a playlist or pause there happen on her TV. Her own laptop opens `/?screen` (the launcher does this), which is the page that plays with sound. Volume is per device and is never shared.
+Any other page on `/` is a remote for the TV. It shows the same thing, muted at first, and next, back, a playlist or pause there happen on the TV. The TV laptop opens `/?screen` (the launcher does this), which is the page that plays with sound. Volume is per device and is never shared.
 
-## Install on her laptop (Linux Mint)
+## Install on the TV laptop (Linux Mint)
 
-On her laptop, in a terminal:
+On the TV laptop, in a terminal:
 
 ```sh
 mkdir -p ~/little-reel && cd ~/little-reel
@@ -55,7 +55,7 @@ This puts the program in `~/.local/bin`, adds **Little Reel** to the application
 
 The first start downloads yt-dlp, and ffmpeg and deno if they are missing, which takes about a minute. The laptop needs internet access.
 
-Add videos from your own computer at `http://<her-laptop>:8080/admin`, using her laptop's hostname with `.local` or its IP address.
+Add videos from your own computer at `http://<tv-laptop>:8080/admin`, using the TV laptop's hostname with `.local` or its IP address.
 
 ## Run it on your own machine
 
