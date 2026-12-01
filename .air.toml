@@ -3,6 +3,6 @@ tmp_dir = "tmp"
 
 [build]
   cmd = "go build -o ./tmp/little-reel ."
-  entrypoint = ["./tmp/little-reel", "-port", "8081", "-data", "./data", "-cache", "./data/cache"]
+  entrypoint = ["./tmp/little-reel", "-port", "8081"]
   include_ext = ["go"]
   exclude_dir = ["web", "tmp", "data", "concepts"]

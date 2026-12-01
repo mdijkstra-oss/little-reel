@@ -31,8 +31,10 @@ Personal tool for one child on one laptop. Keep it as small and simple as possib
   - Cap 3GB; least recently played evicted after each download, never the one playing.
   - Concurrent requests for one video share one download.
   - Format: `height<=720` mp4 (H.264); fall back to VP9/webm if Firefox lacks H.264. Test on the real laptop.
-- **Playback**: the stream endpoint waits for the download, then serves the file with range support. The player shows static meanwhile.
-- **Prefetch**: while a video plays, the next autoplay pick (from channels already in the library) is downloaded in the background. Nothing else is fetched ahead of time.
+- **Playback streams while it downloads.** Uncached videos are not downloaded first: yt-dlp pipes video and audio into ffmpeg, which remuxes (no re-encode) into a fragmented mp4 written to the cache. The stream endpoint tails that growing file, so playback starts after ~7-10s regardless of video length (an hour-long video starts as fast as a short one). No seeking (the UI has none). Finished files are served normally with range support.
+- If nobody is watching an unfinished download any more (she hit next), it is cancelled. Prefetch only runs for videos up to 30 minutes.
+- **Prefetch**: while a video plays, the next autoplay pick (from channels already in the library, <=30 min) is downloaded in the background. Nothing else is fetched ahead of time.
+- **Baked-in black bars**: some source videos have black borders inside the frame. ffmpeg `cropdetect` finds the real picture (sampled at several points, union of results, ignored if marginal or implausible); the player zooms to it with CSS. No re-encode.
 - Endpoints (sketch): list channels; list a channel's videos; create/rename/delete channel; add video or playlist URL to a channel; remove video; set icon; search; stream video.
 - **No auth.** The manager page is open to the local network; the kid UI never links to it and kiosk mode has no URL bar.
 - Search source: yt-dlp `ytsearch` (no setup), hidden behind one function so it can be swapped for the YouTube Data API later. Shorts filtered out of results.
@@ -55,7 +57,7 @@ Toy-TV look, base = `concepts/c`. The TV is the whole app: no home screen, no ba
 - **Back / forward**: teal back button (previous video) and yellow forward button (next video from the current channel), side by side under the screen; moderately sized, with a decorative dotted speaker grille filling the rest of the row.
 - **Volume**: LED bar of 7 chunky segments, green to red. Tap a segment or drag along the bar. Lowest segment always lit (no mute). Only sets the page's video volume; the system volume (set low once by the parent) is the effective cap.
 - **Autoplay only**: random video from the current channel, keeps going. Avoid repeating the last few videos in small channels.
-- **TV static** transition on every switch, hiding the download wait.
+- **Loading look**: while a video loads, its thumbnail is shown under an animated ribbed-glass ripple (SVG displacement filter plus flutes). Once the video plays the effect is gone and playback is clean.
 - No pause, search, text input, likes or favourites. No suggestions.
 - Page swallows all keyboard events, has no focusable elements, disables pinch-zoom and edge swipes.
 - Hover effects (mouse only) on buttons, radial icons and the volume bar. Touch works already on her laptop.

@@ -107,6 +107,12 @@ WHERE cv.channel_id = ? ORDER BY cv.position`, channel)
 	return res, rows.Err()
 }
 
+func (s *Store) Duration(id string) int {
+	var d int
+	s.db.QueryRow("SELECT duration FROM videos WHERE id = ?", id).Scan(&d)
+	return d
+}
+
 func (s *Store) AddVideo(channel int64, e Entry) (bool, error) {
 	if _, err := s.db.Exec(`INSERT INTO videos (id, title, channel, duration) VALUES (?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET title = excluded.title`, e.ID, e.Title, e.Channel, e.Duration); err != nil {

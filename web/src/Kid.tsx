@@ -13,34 +13,37 @@ const isNight = () => {
   return q ? q === 'night' : h >= 18 || h < 7
 }
 
-function Static({ active }: { active: boolean }) {
-  const ref = useRef<HTMLCanvasElement>(null)
-  useEffect(() => {
-    if (!active) return
-    const cv = ref.current!
-    const cx = cv.getContext('2d')!
-    const W = 160, H = 90
-    const img = cx.createImageData(W, H)
-    const t0 = performance.now()
-    let raf = 0
-    const frame = (t: number) => {
-      const roll = (((t - t0) / 6) | 0) % H
-      const d = img.data
-      for (let y = 0; y < H; y++) {
-        const band = (y + roll) % H < 7 ? 60 : 0
-        for (let x = 0; x < W; x++) {
-          const o = (y * W + x) * 4
-          const v = Math.random() * 255 * (0.7 + 0.3 * Math.random()) + band
-          d[o] = v; d[o + 1] = v; d[o + 2] = Math.min(255, v * 1.05); d[o + 3] = 255
-        }
-      }
-      cx.putImageData(img, 0, 0)
-      raf = requestAnimationFrame(frame)
-    }
-    raf = requestAnimationFrame(frame)
-    return () => cancelAnimationFrame(raf)
-  }, [active])
-  return <canvas ref={ref} id="static" width={160} height={90} style={{ display: active ? 'block' : 'none' }} />
+type Crop = { iw: number; ih: number; w: number; h: number; x: number; y: number }
+const BOX = { w: 720, h: 405 }
+
+// Zooms to the real picture of videos with black bars baked in. undefined = not known yet: stay hidden.
+function videoStyle(crop: Crop | null | undefined): React.CSSProperties {
+  if (crop === undefined) return { opacity: 0 }
+  if (!crop || (crop.w === crop.iw && crop.h === crop.ih)) return {}
+  const s = Math.min(BOX.w / crop.w, BOX.h / crop.h)
+  return {
+    inset: 'auto',
+    objectFit: 'fill',
+    width: crop.iw * s,
+    height: crop.ih * s,
+    left: (BOX.w - crop.w * s) / 2 - crop.x * s,
+    top: (BOX.h - crop.h * s) / 2 - crop.y * s,
+  }
+}
+
+// Thumbnail under an animated ribbed-glass ripple while the video loads; gone once it plays.
+function Preview({ id, loading }: { id: string; loading: boolean }) {
+  const [ok, setOk] = useState(true)
+  const [gone, setGone] = useState(false)
+  useEffect(() => setOk(true), [id])
+  useEffect(() => { if (loading) setGone(false) }, [loading])
+  if (gone) return null
+  return (
+    <div className={'preview' + (loading ? '' : ' done')} onTransitionEnd={() => !loading && setGone(true)}>
+      {ok && id && <img src={`/thumbs/${id}.jpg`} alt="" onError={() => setOk(false)} />}
+      <div className="flutes" />
+    </div>
+  )
 }
 
 const Arrows = ({ fill, stroke }: { fill: string; stroke: string }) => (
@@ -61,6 +64,9 @@ export default function Kid() {
   const [level, setLevel] = useState(4)
   const [night, setNight] = useState(isNight)
   const [scale, setScale] = useState(1)
+  const [crop, setCrop] = useState<Crop | null | undefined>(undefined)
+  const [seq, setSeq] = useState(0)
+  const loading = !!vid && (tuning || crop === undefined)
 
   const hist = useRef<{ ch: number; id: string }[]>([])
   const recent = useRef(new Map<number, string[]>())
@@ -106,7 +112,17 @@ export default function Kid() {
 
   useEffect(() => {
     if (vref.current) vref.current.volume = (level + 1) / 7
-  }, [level, vid])
+  }, [level, vid, seq])
+
+  useEffect(() => {
+    if (!vid) return
+    let stale = false
+    setCrop(undefined)
+    api<Crop>('GET', `/api/videos/${vid}/crop`)
+      .then((c) => !stale && setCrop(c))
+      .catch(() => !stale && setCrop(null))
+    return () => { stale = true }
+  }, [vid])
 
   const videosOf = async (ch: number, fresh = false) => {
     if (!fresh && cache.current.has(ch)) return cache.current.get(ch)!
@@ -127,6 +143,7 @@ export default function Kid() {
   const play = async (ch: number, id: string, push = true) => {
     setCur(ch)
     setVid(id)
+    setSeq((s) => s + 1)
     setTuning(true)
     tuneStart.current = Date.now()
     if (push) {
@@ -185,6 +202,14 @@ export default function Kid() {
 
   return (
     <div className={'kid' + (night ? ' night' : '')}>
+      <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden>
+        <filter id="ribbed" x="0" y="0" width="100%" height="100%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.045 0" numOctaves="1" seed="3" result="n" />
+          <feDisplacementMap in="SourceGraphic" in2="n" scale="40" xChannelSelector="R" yChannelSelector="A">
+            <animate attributeName="scale" values="24;64;24" dur="1.8s" repeatCount="indefinite" />
+          </feDisplacementMap>
+        </filter>
+      </svg>
       <div id="sky">
         <div className="day-only sun">
           <svg viewBox="0 0 100 100">
@@ -225,13 +250,16 @@ export default function Kid() {
               <div className="vid">
                 {vid && (
                   <video
+                    key={seq}
                     ref={vref}
                     src={`/api/videos/${vid}/stream`}
                     autoPlay
                     playsInline
+                    style={videoStyle(crop)}
+                    onCanPlay={(e) => e.currentTarget.play().catch(() => {})}
                     onPlaying={() => {
                       errors.current = 0
-                      setTimeout(() => setTuning(false), Math.max(0, 700 - (Date.now() - tuneStart.current)))
+                      setTimeout(() => setTuning(false), Math.max(0, 300 - (Date.now() - tuneStart.current)))
                     }}
                     onEnded={next}
                     onError={() => {
@@ -240,7 +268,7 @@ export default function Kid() {
                   />
                 )}
               </div>
-              <Static active={tuning} />
+              <Preview id={vid} loading={loading} />
               {!on && (
                 <button className="power" onClick={powerOn}>
                   {!loaded ? null : channels.length ? (

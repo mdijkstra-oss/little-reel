@@ -5,16 +5,25 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
 
+// job is one in-flight download. While it runs, the video is written to live (a fragmented mp4)
+// and can already be played from there.
 type job struct {
-	done chan struct{}
-	err  error
+	id       string
+	live     string
+	done     chan struct{}
+	err      error
+	cancel   context.CancelFunc
+	prefetch bool
+	mu       sync.Mutex
+	watchers int
 }
 
-// Cache holds downloaded videos as <id>.mp4, evicting the least recently played beyond max bytes.
+// Cache holds finished videos as <id>.mp4, evicting the least recently played beyond max bytes.
 type Cache struct {
 	dir, tmp string
 	max      int64
@@ -32,48 +41,76 @@ func NewCache(dir string, max int64, tools *Tools) *Cache {
 
 func (c *Cache) Path(id string) string { return filepath.Join(c.dir, id+".mp4") }
 
-func (c *Cache) start(id string) *job {
+// start returns the running job for id, starting one if needed. It returns nil when the finished file already exists.
+func (c *Cache) start(id string, prefetch bool) *job {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if j, ok := c.jobs[id]; ok {
 		return j
 	}
-	j := &job{done: make(chan struct{})}
 	if exists(c.Path(id)) {
-		close(j.done)
-		return j
+		return nil
 	}
+	ctx, cancel := context.WithCancel(context.Background())
+	j := &job{id: id, live: filepath.Join(c.tmp, id+".mp4"), done: make(chan struct{}), cancel: cancel, prefetch: prefetch}
 	c.jobs[id] = j
-	go func() {
-		j.err = c.tools.Download(context.Background(), id, c.dir, c.tmp)
-		if j.err == nil {
-			c.evict(id)
-		}
-		c.mu.Lock()
-		delete(c.jobs, id)
-		c.mu.Unlock()
-		close(j.done)
-	}()
+	go c.run(ctx, j)
 	return j
 }
 
-// Get returns the cached file path, downloading first if needed.
-func (c *Cache) Get(ctx context.Context, id string) (string, error) {
-	j := c.start(id)
-	select {
-	case <-j.done:
-	case <-ctx.Done():
-		return "", ctx.Err()
+func (c *Cache) run(ctx context.Context, j *job) {
+	os.Remove(j.live)
+	err := c.tools.Stream(ctx, j.id, j.live)
+	if err == nil {
+		err = os.Rename(j.live, c.Path(j.id))
 	}
-	if j.err != nil {
-		return "", j.err
+	if err != nil {
+		os.Remove(j.live)
 	}
-	now := time.Now()
-	os.Chtimes(c.Path(id), now, now)
-	return c.Path(id), nil
+	j.err = err
+	c.mu.Lock()
+	delete(c.jobs, j.id)
+	c.mu.Unlock()
+	close(j.done)
+	if err == nil {
+		c.Crop(j.id)
+		c.evict(j.id)
+	}
 }
 
-func (c *Cache) Prefetch(id string) { c.start(id) }
+func (c *Cache) running(id string) *job {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.jobs[id]
+}
+
+func (c *Cache) Prefetch(id string) { c.start(id, true) }
+
+func (j *job) attach() {
+	j.mu.Lock()
+	j.watchers++
+	j.mu.Unlock()
+}
+
+// detach cancels a download nobody is watching any more, unless it was a prefetch.
+func (j *job) detach() {
+	j.mu.Lock()
+	j.watchers--
+	idle := j.watchers == 0 && !j.prefetch
+	j.mu.Unlock()
+	if idle {
+		select {
+		case <-j.done:
+		default:
+			j.cancel()
+		}
+	}
+}
+
+func (c *Cache) touch(id string) {
+	now := time.Now()
+	os.Chtimes(c.Path(id), now, now)
+}
 
 func (c *Cache) evict(keep string) {
 	files, _ := filepath.Glob(filepath.Join(c.dir, "*.mp4"))
@@ -100,6 +137,7 @@ func (c *Cache) evict(keep string) {
 		}
 		if os.Remove(x.path) == nil {
 			total -= x.size
+			os.Remove(strings.TrimSuffix(x.path, ".mp4") + ".crop")
 		}
 	}
 }

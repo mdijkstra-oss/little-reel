@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 )
 
 type Entry struct {
@@ -38,7 +40,10 @@ var (
 	channelRe = regexp.MustCompile(`youtube\.com/(@[^/?]+|channel/[^/?]+|c/[^/?]+|user/[^/?]+)/?$`)
 )
 
-const format = "bv*[height<=720][vcodec^=avc1]+ba[ext=m4a]/b[height<=720][ext=mp4]/b[height<=720]"
+const (
+	videoFmt = "bv*[height<=720][vcodec^=avc1]/bv*[height<=720]"
+	audioFmt = "ba[ext=m4a]/ba"
+)
 
 func ytURL(id string) string { return "https://www.youtube.com/watch?v=" + id }
 
@@ -106,17 +111,89 @@ func (t *Tools) Resolve(ctx context.Context, target string) ([]Entry, error) {
 	return entries(out)
 }
 
-func (t *Tools) Download(ctx context.Context, id, dir, tmp string) error {
+// Stream pulls video and audio through yt-dlp into pipes and remuxes them with ffmpeg into a
+// fragmented mp4 at out. The file is playable while it is still being written.
+func (t *Tools) Stream(ctx context.Context, id, out string) error {
 	if !idRe.MatchString(id) {
 		return errors.New("bad video id")
 	}
-	_, err := t.run(ctx, "--no-playlist", "-f", format, "--merge-output-format", "mp4",
-		"-P", "home:"+dir, "-P", "temp:"+tmp, "-o", id+".%(ext)s", "--", ytURL(id))
+	if !t.Ready() {
+		return errors.New("tools are still being set up")
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	vr, vw, err := os.Pipe()
 	if err != nil {
 		return err
 	}
-	if _, err := os.Stat(filepath.Join(dir, id+".mp4")); err != nil {
-		return errors.New("download finished but file is missing")
+	ar, aw, err := os.Pipe()
+	if err != nil {
+		return err
+	}
+	var logs bytes.Buffer
+	var logMu sync.Mutex
+	w := lockedWriter{&logs, &logMu}
+
+	ytdlp := func(f string, dst *os.File) *exec.Cmd {
+		c := exec.CommandContext(ctx, t.YtDlp, t.args("-f", f, "--no-playlist", "--no-progress", "-o", "-", "--", ytURL(id))...)
+		c.Stdout, c.Stderr = dst, w
+		return c
+	}
+	ff := exec.CommandContext(ctx, t.Ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+		"-i", "pipe:3", "-i", "pipe:4", "-map", "0:v:0", "-map", "1:a:0", "-c", "copy",
+		"-movflags", "frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", out)
+	ff.ExtraFiles = []*os.File{vr, ar}
+	ff.Stderr = w
+
+	cmds := []*exec.Cmd{ytdlp(videoFmt, vw), ytdlp(audioFmt, aw), ff}
+	for _, c := range cmds {
+		if err := c.Start(); err != nil {
+			cancel()
+			return err
+		}
+	}
+	for _, f := range []*os.File{vr, ar, vw, aw} {
+		f.Close()
+	}
+
+	errs := make(chan error, len(cmds))
+	for _, c := range cmds {
+		go func(c *exec.Cmd) {
+			err := c.Wait()
+			if err != nil {
+				cancel()
+			}
+			errs <- err
+		}(c)
+	}
+	var first error
+	for range cmds {
+		if err := <-errs; err != nil && first == nil {
+			first = err
+		}
+	}
+	if first != nil {
+		if ctx.Err() != nil && strings.TrimSpace(logs.String()) == "" {
+			return ctx.Err()
+		}
+		logMu.Lock()
+		defer logMu.Unlock()
+		return fmt.Errorf("stream failed: %v: %s", first, strings.TrimSpace(logs.String()))
 	}
 	return nil
+}
+
+type lockedWriter struct {
+	b  *bytes.Buffer
+	mu *sync.Mutex
+}
+
+func (l lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.b.Len() < 8192 {
+		l.b.Write(p)
+	}
+	return len(p), nil
 }

@@ -104,8 +104,10 @@ func (s *Server) routes(mux *http.ServeMux) {
 		w.WriteHeader(204)
 	})
 	mux.HandleFunc("GET /api/videos/{vid}/stream", s.stream)
+	mux.HandleFunc("GET /api/videos/{vid}/crop", s.crop)
 	mux.HandleFunc("POST /api/videos/{vid}/prefetch", func(w http.ResponseWriter, r *http.Request) {
-		if id := r.PathValue("vid"); idRe.MatchString(id) && s.tools.Ready() {
+		// Long videos start playing within seconds anyway; prefetching them would download hours of video.
+		if id := r.PathValue("vid"); idRe.MatchString(id) && s.tools.Ready() && s.store.Duration(id) <= 30*60 {
 			s.cache.Prefetch(id)
 		}
 		w.WriteHeader(202)
@@ -225,6 +227,34 @@ func (s *Server) fetchThumb(id string) {
 	os.Rename(p+".tmp", p)
 }
 
+func (s *Server) crop(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("vid")
+	if !idRe.MatchString(id) {
+		fail(w, 400, fmt.Errorf("bad id"))
+		return
+	}
+	deadline := time.Now().Add(40 * time.Second)
+	for time.Now().Before(deadline) {
+		if exists(s.cache.Path(id)) {
+			writeJSON(w, 200, s.cache.Crop(id))
+			return
+		}
+		if j := s.cache.running(id); j != nil {
+			if cr, ok := s.cache.LiveCrop(r.Context(), j); ok {
+				writeJSON(w, 200, cr)
+				return
+			}
+			continue
+		}
+		select {
+		case <-r.Context().Done():
+			return
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	writeJSON(w, 200, Crop{})
+}
+
 func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("vid")
 	if !idRe.MatchString(id) {
@@ -235,18 +265,87 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		fail(w, 503, fmt.Errorf("tools are still being set up"))
 		return
 	}
-	p, err := s.cache.Get(r.Context(), id)
-	if err != nil {
-		fail(w, 502, err)
+	for {
+		if p := s.cache.Path(id); exists(p) {
+			f, err := os.Open(p)
+			if err != nil {
+				fail(w, 500, err)
+				return
+			}
+			defer f.Close()
+			fi, _ := f.Stat()
+			s.cache.touch(id)
+			w.Header().Set("Content-Type", "video/mp4")
+			http.ServeContent(w, r, id+".mp4", fi.ModTime(), f)
+			return
+		}
+		j := s.cache.start(id, false)
+		if j == nil {
+			continue
+		}
+		j.attach()
+		defer j.detach()
+		s.tail(w, r, j)
 		return
 	}
-	f, err := os.Open(p)
-	if err != nil {
-		fail(w, 500, err)
-		return
+}
+
+// tail serves a video that is still downloading: the growing file is followed until the job ends.
+func (s *Server) tail(w http.ResponseWriter, r *http.Request, j *job) {
+	var f *os.File
+	for f == nil {
+		if fi, err := os.Stat(j.live); err == nil && fi.Size() > 0 {
+			f, _ = os.Open(j.live)
+			if f != nil {
+				break
+			}
+		}
+		select {
+		case <-j.done:
+			if j.err != nil {
+				fail(w, 502, j.err)
+				return
+			}
+			if exists(s.cache.Path(j.id)) {
+				http.Redirect(w, r, r.URL.Path, http.StatusTemporaryRedirect)
+				return
+			}
+			fail(w, 502, fmt.Errorf("download produced nothing"))
+			return
+		case <-r.Context().Done():
+			return
+		case <-time.After(50 * time.Millisecond):
+		}
 	}
 	defer f.Close()
-	fi, _ := f.Stat()
 	w.Header().Set("Content-Type", "video/mp4")
-	http.ServeContent(w, r, id+".mp4", fi.ModTime(), f)
+	w.Header().Set("Accept-Ranges", "none")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	rc := http.NewResponseController(w)
+	buf := make([]byte, 256<<10)
+	finished := false
+	for {
+		n, err := f.Read(buf)
+		if n > 0 {
+			if _, werr := w.Write(buf[:n]); werr != nil {
+				return
+			}
+			rc.Flush()
+			continue
+		}
+		if err == nil {
+			continue
+		}
+		if finished {
+			return
+		}
+		select {
+		case <-j.done:
+			finished = true
+		case <-r.Context().Done():
+			return
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
 }
