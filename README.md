@@ -51,25 +51,22 @@ The design notes, including decisions and rejected ideas, are in [CONCEPT.md](CO
 
 ## Installing it on her laptop (Linux Mint)
 
-You need a Mac or Linux machine with **Go 1.26+** and **Node** to build it once.
+Download the program and run the installer. On her laptop, in a terminal:
 
 ```sh
-make linux                          # builds dist/little-reel-linux-amd64 (the web app is embedded)
-scp dist/little-reel-linux-amd64 her-laptop:    # or any way you like
-```
-
-On her laptop:
-
-```sh
+mkdir -p ~/little-reel && cd ~/little-reel
+wget https://github.com/mdijkstra-oss/little-reel/releases/latest/download/little-reel-linux-amd64
 chmod +x little-reel-linux-amd64
 ./little-reel-linux-amd64 --install
 ```
 
-That copies the program to `~/.local/bin/little-reel`, adds an icon and an app-menu entry called **Little Reel**, and puts a shortcut on the desktop. No root needed. Starting it opens a fullscreen browser (Firefox, which Mint has, or Chromium/Chrome) on the TV page; closing the browser quits the app. It does not start at boot.
+(On an ARM machine use `little-reel-linux-arm64` instead.) That copies the program to `~/.local/bin/little-reel`, adds an icon and an app-menu entry called **Little Reel**, and puts a shortcut on the desktop. No root needed. Starting it opens a fullscreen browser (Firefox, which Mint has, or Chromium/Chrome) on the TV page; closing the browser quits the app. It does not start at boot.
 
 The first start downloads yt-dlp (and ffmpeg and deno if they are missing), which takes about a minute. The laptop needs internet and a Firefox, Chromium or Chrome. ffmpeg is unpacked with `tar`, which Mint has.
 
 Then add videos from your own computer: open `http://<her-laptop>:8080/admin` (her laptop's hostname with `.local`, or its IP address; a fixed IP or a DHCP reservation keeps it stable).
+
+To build it yourself instead (needs **Go 1.26+** and **Node**): `make linux` writes `dist/little-reel-linux-amd64` with the web app embedded.
 
 **Kiosk details.** The launcher runs `little-reel --kiosk`: it starts the server, opens the browser fullscreen on `/?screen` using a separate browser profile (so it never touches the normal one) with autoplay enabled, and exits when the browser closes. To leave the kiosk, close the window (Alt+F4) or stop the app from another computer.
 
@@ -104,6 +101,10 @@ store.go              SQLite
 kiosk.go install.go   --kiosk and --install
 web/src               the React app (Kid.tsx is nearly all of it)
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE). The bundled script font (Yellowtail) is Apache 2.0, with its licence next to it in `web/src/fonts`. yt-dlp, ffmpeg and deno are downloaded at run time and keep their own licences; they are not part of this repository.
 
 ## Good to know
 

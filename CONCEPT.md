@@ -1,6 +1,6 @@
 # little-reel — concept
 
-A curated, locally-run video viewer for a 2.5-year-old, built like a toy TV. Only videos the parent has explicitly added, grouped into "TV channels". No search for her, no shorts, no ads, no suggestions, no sync.
+A curated, locally-run video viewer for a toddler, built like a toy TV. Only videos the parent has explicitly added, grouped into "TV channels". No search for her, no shorts, no ads, no suggestions, no sync.
 
 See [README.md](README.md) for what exists and how to install it.
 
