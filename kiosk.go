@@ -48,32 +48,82 @@ user_pref("extensions.pocket.enabled", false);
 // shows the Little Reel icon and name for the running window instead of the browser's.
 const wmClass = "LittleReel"
 
-// findBrowser picks the browser for kiosk mode. LITTLE_REEL_BROWSER overrides the search.
-func findBrowser() (path, kind string, err error) {
-	if p := os.Getenv("LITTLE_REEL_BROWSER"); p != "" {
-		return p, browserKind(p), nil
+// browser is how to start one: a program (or a Flatpak app), the arguments that come before the kiosk flags, and
+// whether it takes Firefox or Chromium flags.
+type browser struct {
+	exe     string
+	lead    []string
+	kind    string
+	flatpak string // Flatpak app id; the profile folder is shared into its sandbox
+}
+
+var browserNames = []string{
+	"firefox", "firefox-esr", "brave-browser", "brave", "brave-browser-stable", "chromium", "chromium-browser",
+	"google-chrome", "google-chrome-stable", "vivaldi", "vivaldi-stable", "microsoft-edge", "microsoft-edge-stable",
+}
+
+var flatpakBrowsers = []struct{ id, kind string }{
+	{"org.mozilla.firefox", "firefox"},
+	{"com.brave.Browser", "chromium"},
+	{"org.chromium.Chromium", "chromium"},
+	{"com.google.Chrome", "chromium"},
+	{"com.vivaldi.Vivaldi", "chromium"},
+	{"com.microsoft.Edge", "chromium"},
+}
+
+// extraDirs are looked in as well as PATH: a launcher's PATH can be shorter than a terminal's.
+func extraDirs() []string {
+	dirs := []string{"/usr/bin", "/usr/local/bin", "/snap/bin", "/opt/brave.com/brave", "/opt/google/chrome", "/opt/vivaldi", "/opt/microsoft/msedge"}
+	if home, err := os.UserHomeDir(); err == nil {
+		dirs = append(dirs, filepath.Join(home, ".local", "bin"))
 	}
-	candidates := []string{
-		"firefox", "firefox-esr", "brave-browser", "brave", "brave-browser-stable", "chromium", "chromium-browser",
-		"google-chrome", "google-chrome-stable", "vivaldi", "microsoft-edge", "microsoft-edge-stable",
+	return dirs
+}
+
+// findBrowser picks the browser for kiosk mode. LITTLE_REEL_BROWSER (a command, optionally with arguments) overrides the search.
+func findBrowser() (browser, error) {
+	if v := strings.Fields(os.Getenv("LITTLE_REEL_BROWSER")); len(v) > 0 {
+		return browser{exe: v[0], lead: v[1:], kind: browserKind(strings.Join(v, " "))}, nil
 	}
+	names := append([]string{}, browserNames...)
 	if runtime.GOOS == "darwin" {
-		candidates = append(candidates,
+		names = append(names,
 			"/Applications/Firefox.app/Contents/MacOS/firefox",
 			"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
 			"/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
 			"/Applications/Chromium.app/Contents/MacOS/Chromium")
 	}
-	for _, c := range candidates {
-		if p, err := exec.LookPath(c); err == nil {
-			return p, browserKind(p), nil
+	for _, n := range names {
+		if p, err := exec.LookPath(n); err == nil {
+			return browser{exe: p, kind: browserKind(p)}, nil
+		}
+		for _, d := range extraDirs() {
+			p := filepath.Join(d, n)
+			if fi, err := os.Stat(p); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 {
+				return browser{exe: p, kind: browserKind(p)}, nil
+			}
 		}
 	}
-	return "", "", errors.New("no browser found (looked for Firefox, Brave, Chromium, Chrome, Vivaldi, Edge); set LITTLE_REEL_BROWSER to the browser's path")
+	if b, ok := findFlatpak(); ok {
+		return b, nil
+	}
+	return browser{}, errors.New("no browser found (looked for Firefox, Brave, Chromium, Chrome, Vivaldi and Edge, also as Flatpaks); set LITTLE_REEL_BROWSER to the browser's command, for example \"flatpak run com.brave.Browser\"")
+}
+
+func findFlatpak() (browser, bool) {
+	if _, err := exec.LookPath("flatpak"); err != nil {
+		return browser{}, false
+	}
+	for _, f := range flatpakBrowsers {
+		if exec.Command("flatpak", "info", f.id).Run() == nil {
+			return browser{exe: "flatpak", kind: f.kind, flatpak: f.id}, true
+		}
+	}
+	return browser{}, false
 }
 
 func browserKind(path string) string {
-	if strings.Contains(strings.ToLower(filepath.Base(path)), "firefox") {
+	if strings.Contains(strings.ToLower(path), "firefox") {
 		return "firefox"
 	}
 	return "chromium"
@@ -90,12 +140,18 @@ func kioskArgs(kind, profile, url string) []string {
 	}
 }
 
-func startBrowser(bin, kind, profile, url string, out io.Writer) (*exec.Cmd, error) {
+func startBrowser(b browser, profile, url string, out io.Writer) (*exec.Cmd, error) {
 	if err := os.MkdirAll(profile, 0o755); err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(bin, kioskArgs(kind, profile, url)...)
-	if kind == "firefox" {
+	args := kioskArgs(b.kind, profile, url)
+	var cmd *exec.Cmd
+	if b.flatpak != "" {
+		cmd = exec.Command("flatpak", append([]string{"run", "--filesystem=" + profile, b.flatpak}, args...)...)
+	} else {
+		cmd = exec.Command(b.exe, append(append([]string{}, b.lead...), args...)...)
+	}
+	if b.kind == "firefox" {
 		if err := os.WriteFile(filepath.Join(profile, "user.js"), []byte(firefoxPrefs), 0o644); err != nil {
 			return nil, err
 		}
@@ -154,17 +210,26 @@ func runKiosk(srv *http.Server, port int, dataDir string) {
 		log.Printf("could not start a server (%v); using the one already running on port %d", e, port)
 	default:
 	}
-	bin, kind, err := findBrowser()
-	if err != nil {
-		fatalKiosk(err)
-	}
 	url := fmt.Sprintf("http://localhost:%d/?screen", port)
-	started := time.Now()
-	cmd, err := startBrowser(bin, kind, filepath.Join(dataDir, "browser"), url, out)
+	log.Printf("looking for a browser (PATH=%s)", os.Getenv("PATH"))
+	b, err := findBrowser()
 	if err != nil {
-		fatalKiosk(fmt.Errorf("could not start %s: %w", bin, err))
+		// Keep serving: the TV page can be opened by hand and the edit mode still works from other computers.
+		log.Print(err)
+		exec.Command("notify-send", "-i", "little-reel", "Little Reel",
+			fmt.Sprintf("No browser found, so the TV page was not opened. Little Reel keeps running: open %s in a browser. (%v)", url, err)).Run()
+		sig := make(chan os.Signal, 1)
+		signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+		<-sig
+		srv.Close()
+		return
 	}
-	log.Printf("kiosk: %s (%s) on %s", bin, kind, url)
+	started := time.Now()
+	cmd, err := startBrowser(b, filepath.Join(dataDir, "browser"), url, out)
+	if err != nil {
+		fatalKiosk(fmt.Errorf("could not start %s: %w", b.exe, err))
+	}
+	log.Printf("kiosk: %s %s (%s) on %s", b.exe, b.flatpak, b.kind, url)
 
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()

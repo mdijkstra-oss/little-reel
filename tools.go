@@ -101,6 +101,25 @@ func (t *Tools) fetch(tool, url, dest string) error {
 
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }
 
+// lookTool finds a program on PATH, then in the usual install folders: a launcher or a GUI session often has a
+// shorter PATH than a terminal (no Homebrew, no ~/.local/bin).
+func lookTool(name string) (string, bool) {
+	if p, err := exec.LookPath(name); err == nil {
+		return p, true
+	}
+	dirs := []string{"/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/snap/bin"}
+	if home, err := os.UserHomeDir(); err == nil {
+		dirs = append(dirs, filepath.Join(home, ".local", "bin"), filepath.Join(home, ".deno", "bin"))
+	}
+	for _, d := range dirs {
+		p := filepath.Join(d, name)
+		if fi, err := os.Stat(p); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 {
+			return p, true
+		}
+	}
+	return "", false
+}
+
 func (t *Tools) Setup() error {
 	if err := os.MkdirAll(t.dir, 0o755); err != nil {
 		return err
@@ -153,7 +172,7 @@ func (t *Tools) ensureYtDlp() error {
 }
 
 func (t *Tools) ensureDeno() error {
-	if p, err := exec.LookPath("deno"); err == nil {
+	if p, ok := lookTool("deno"); ok {
 		t.Deno = p
 		return nil
 	}
@@ -201,7 +220,7 @@ func (t *Tools) ensureDeno() error {
 }
 
 func (t *Tools) ensureFfmpeg() error {
-	if p, err := exec.LookPath("ffmpeg"); err == nil {
+	if p, ok := lookTool("ffmpeg"); ok {
 		t.Ffmpeg = p
 		return nil
 	}

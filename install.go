@@ -40,7 +40,7 @@ func installLauncher(dataDir string, port int) error {
 	}
 	fmt.Println("Done. Open \"Little Reel\" from the application menu or the desktop.")
 	fmt.Println()
-	fmt.Println("Manage the playlists from any other computer on this network:")
+	fmt.Println("Manage the playlists from any other computer on this network (while Little Reel is running on this one):")
 	for _, u := range adminURLs(port) {
 		fmt.Println("  " + u)
 	}

@@ -92,3 +92,79 @@ func TestInstallPortAndAdminURLs(t *testing.T) {
 		t.Fatal("no admin urls")
 	}
 }
+
+func TestFindBrowserEnvOverride(t *testing.T) {
+	t.Setenv("LITTLE_REEL_BROWSER", "flatpak run com.brave.Browser")
+	b, err := findBrowser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.exe != "flatpak" || len(b.lead) != 2 || b.kind != "chromium" {
+		t.Fatalf("unexpected browser: %+v", b)
+	}
+}
+
+func TestFindFlatpak(t *testing.T) {
+	bin := t.TempDir()
+	script := "#!/bin/sh\nif [ \"$1\" = info ] && [ \"$2\" = com.brave.Browser ]; then exit 0; fi\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(bin, "flatpak"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	b, ok := findFlatpak()
+	if !ok || b.flatpak != "com.brave.Browser" || b.kind != "chromium" || b.exe != "flatpak" {
+		t.Fatalf("got %+v, %v", b, ok)
+	}
+	t.Setenv("PATH", t.TempDir())
+	if _, ok := findFlatpak(); ok {
+		t.Fatal("found a flatpak browser without flatpak")
+	}
+}
+
+func TestFindBrowserInExtraDir(t *testing.T) {
+	// a browser that is not on PATH but in a known folder is still found
+	t.Setenv("LITTLE_REEL_BROWSER", "")
+	t.Setenv("PATH", t.TempDir())
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	dir := filepath.Join(home, ".local", "bin")
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "brave-browser"), []byte("#!/bin/sh\n"), 0o755)
+	b, err := findBrowser()
+	if err != nil || filepath.Base(b.exe) != "brave-browser" || b.kind != "chromium" {
+		t.Fatalf("got %+v, %v", b, err)
+	}
+}
+
+func TestStartBrowserFlatpak(t *testing.T) {
+	// a stand-in flatpak that only prints its arguments: nothing real is launched
+	bin := t.TempDir()
+	os.WriteFile(filepath.Join(bin, "flatpak"), []byte("#!/bin/sh\necho \"$@\"\n"), 0o755)
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	profile := filepath.Join(t.TempDir(), "profile")
+	var out strings.Builder
+	cmd, err := startBrowser(browser{exe: "flatpak", kind: "chromium", flatpak: "com.brave.Browser"}, profile, "http://x/?screen", &out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd.Wait()
+	want := "run --filesystem=" + profile + " com.brave.Browser --kiosk"
+	if !strings.Contains(out.String(), want) {
+		t.Fatalf("flatpak was called as %q, want it to contain %q", out.String(), want)
+	}
+}
+
+func TestLookToolOutsidePath(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", t.TempDir())
+	dir := filepath.Join(home, ".local", "bin")
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "lr-test-tool"), []byte("#!/bin/sh\n"), 0o755)
+	if p, ok := lookTool("lr-test-tool"); !ok || p != filepath.Join(dir, "lr-test-tool") {
+		t.Fatalf("got %q, %v", p, ok)
+	}
+	if _, ok := lookTool("no-such-tool-xyz"); ok {
+		t.Fatal("found a tool that does not exist")
+	}
+}
