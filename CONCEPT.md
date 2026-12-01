@@ -4,6 +4,10 @@ A curated, locally-run video viewer for a 2.5-year-old, built like a toy TV. Onl
 
 Status: design phase. Nothing built yet.
 
+## Scope: personal, minimal
+
+This is a personal tool for one child on one laptop. Keep it as small and simple as possible. No queues, no sync, no accounts, no config systems, no abstractions for hypothetical futures, no admin dashboard. If something isn't needed on day one, leave it out. When in doubt, build less.
+
 ## Goals
 
 - Only content the parent has accepted. Nothing appears on its own.
