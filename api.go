@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -40,6 +41,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 		writeJSON(w, 200, s.tools.Status())
 	})
 	mux.HandleFunc("GET /api/search", s.search)
+	mux.HandleFunc("GET /api/resolve", s.resolve)
 	mux.HandleFunc("GET /api/channels", func(w http.ResponseWriter, r *http.Request) {
 		cs, err := s.store.Channels()
 		if err != nil {
@@ -128,11 +130,32 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 		fail(w, 502, err)
 		return
 	}
+	writeJSON(w, 200, withThumbs(es))
+}
+
+func withThumbs(es []Entry) []searchResult {
 	res := make([]searchResult, len(es))
 	for i, e := range es {
 		res[i] = searchResult{e, "https://i.ytimg.com/vi/" + e.ID + "/mqdefault.jpg"}
 	}
-	writeJSON(w, 200, res)
+	return res
+}
+
+// resolve lists what a video/playlist/channel URL contains, without adding anything.
+func (s *Server) resolve(w http.ResponseWriter, r *http.Request) {
+	u := r.URL.Query().Get("url")
+	if !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
+		fail(w, 400, fmt.Errorf("url required"))
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
+	defer cancel()
+	es, err := s.tools.Resolve(ctx, u)
+	if err != nil {
+		fail(w, 502, err)
+		return
+	}
+	writeJSON(w, 200, withThumbs(es))
 }
 
 func (s *Server) addVideos(w http.ResponseWriter, r *http.Request) {

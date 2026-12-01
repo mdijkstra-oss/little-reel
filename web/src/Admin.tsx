@@ -61,6 +61,9 @@ export default function Admin() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [newName, setNewName] = useState('')
   const [added, setAdded] = useState<Set<string>>(new Set())
+  const [fromUrl, setFromUrl] = useState(false)
+  const [searched, setSearched] = useState(false)
+  const activeName = channels.find((c) => c.id === target)?.name ?? 'a channel'
 
   const refresh = () =>
     api<Channel[]>('GET', '/api/channels').then((cs) => {
@@ -90,12 +93,10 @@ export default function Admin() {
     setBusy('search')
     setMsg(null)
     try {
-      if (/^https?:\/\//.test(q.trim())) {
-        await addUrl(q.trim())
-        setQ('')
-      } else {
-        setResults(await api<SearchResult[]>('GET', '/api/search?q=' + encodeURIComponent(q)))
-      }
+      const isUrl = /^https?:\/\//.test(q.trim())
+      setResults(await api<SearchResult[]>('GET', (isUrl ? '/api/resolve?url=' : '/api/search?q=') + encodeURIComponent(q.trim())))
+      setFromUrl(isUrl)
+      setSearched(true)
     } catch (e) { fail(e as Error) }
     setBusy('')
   }
@@ -105,6 +106,15 @@ export default function Admin() {
     const r = await api<{ found: number; added: number }>('POST', `/api/channels/${target}/videos`, { url })
     setMsg({ ok: true, text: `Added ${r.added} of ${r.found} video(s)` })
     await refresh()
+  }
+
+  const addAll = async () => {
+    setBusy('all')
+    try {
+      await addUrl(q.trim())
+      setAdded((s) => new Set([...s, ...results.map((r) => r.id + ':' + target)]))
+    } catch (e) { fail(e as Error) }
+    setBusy('')
   }
 
   const addResult = async (r: SearchResult) => {
@@ -135,7 +145,7 @@ export default function Admin() {
         </div>
       )}
       <div className="bar">
-        <span>Adding to: <b className="chip">{channels.find((c) => c.id === target)?.name ?? 'create a channel first'}</b></span>
+        <span>Adding to: <b className="chip">{channels.length ? activeName : 'create a channel first'}</b></span>
         <input placeholder="New channel name" value={newName} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && create()} />
         <button onClick={create}>Create</button>
       </div>
@@ -148,7 +158,16 @@ export default function Admin() {
           </div>
           {msg && <div className={msg.ok ? 'ok' : 'err'}>{msg.text}</div>}
           {busy === 'search' && (
-            <div className="loading"><span className="spin" /> {/^https?:\/\//.test(q.trim()) ? 'Adding…' : 'Searching YouTube…'}</div>
+            <div className="loading"><span className="spin" /> {/^https?:\/\//.test(q.trim()) ? 'Loading list…' : 'Searching YouTube…'}</div>
+          )}
+          {busy !== 'search' && searched && results.length === 0 && <div className="sub" style={{ padding: '12px 0' }}>Nothing found (shorts are skipped).</div>}
+          {busy !== 'search' && fromUrl && results.length > 1 && (
+            <div className="addall">
+              <span>{results.length} videos in this list</span>
+              <button className="primary" disabled={busy === 'all' || !target} onClick={addAll}>
+                {busy === 'all' ? <span className="spin" /> : `Add all ${results.length} to ${activeName}`}
+              </button>
+            </div>
           )}
           {busy !== 'search' && results.map((r) => (
             <div className="row" key={r.id}>
