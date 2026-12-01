@@ -94,10 +94,19 @@ func main() {
 	mux.Handle("/", spa(sub))
 
 	addr := fmt.Sprintf(":%d", *port)
-	srv := &http.Server{Addr: addr, Handler: mux}
+	quit := make(chan struct{}, 1)
+	if *kiosk {
+		s.quit = func() {
+			select {
+			case quit <- struct{}{}:
+			default:
+			}
+		}
+	}
+	srv := &http.Server{Addr: addr, Handler: s.bumpOnChange(mux)}
 	log.Printf("little-reel on http://localhost%s", addr)
 	if !*kiosk {
 		log.Fatal(srv.ListenAndServe())
 	}
-	runKiosk(srv, *port, *data)
+	runKiosk(srv, *port, *data, quit)
 }

@@ -51,7 +51,7 @@ chmod +x little-reel-linux-amd64
 
 On an ARM machine use `little-reel-linux-arm64`.
 
-This puts the program in `~/.local/bin`, adds **Little Reel** to the application menu and the desktop, and downloads the tools it needs (yt-dlp, and ffmpeg and deno if they are missing) with progress shown in the terminal. It needs no root and internet access. Opening **Little Reel** starts the server and a fullscreen browser (Firefox, Brave, Chromium, Chrome, Vivaldi or Edge) on the TV page; closing the browser quits the app. It does not start at boot.
+This puts the program in `~/.local/bin`, adds **Little Reel** to the application menu and the desktop, and downloads the tools it needs (yt-dlp, and ffmpeg and deno if they are missing) with progress shown in the terminal. It needs no root and internet access. Opening **Little Reel** starts the server and a fullscreen browser (Firefox, Brave, Chromium, Chrome, Vivaldi or Edge) on the TV page; closing the browser quits the app. To close it from the keyboard press **Ctrl+Alt+Q** (or Alt+F4); F5 reloads. Changes made in edit mode show up on the TV by themselves. It does not start at boot.
 
 If it does not open, run `~/.local/bin/little-reel --kiosk` in a terminal to see why. The same output is saved in `~/.config/little-reel/little-reel.log`, and a failure shows a desktop notification.
 

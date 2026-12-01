@@ -158,7 +158,22 @@ func startBrowser(b browser, profile, url string, out io.Writer) (*exec.Cmd, err
 		cmd.Env = append(os.Environ(), "MOZ_USE_XINPUT2=1")
 	}
 	cmd.Stdout, cmd.Stderr = out, out
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	return cmd, cmd.Start()
+}
+
+// stopBrowser closes the browser and everything it started (its own process group), then makes sure.
+func stopBrowser(cmd *exec.Cmd, b browser, done <-chan error) {
+	pid := cmd.Process.Pid
+	syscall.Kill(-pid, syscall.SIGTERM)
+	if b.flatpak != "" {
+		exec.Command("flatpak", "kill", b.flatpak).Run() // the sandboxed app can outlive the `flatpak run` process
+	}
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		syscall.Kill(-pid, syscall.SIGKILL)
+	}
 }
 
 func waitReady(port int, timeout time.Duration) error {
@@ -193,7 +208,7 @@ func fatalKiosk(err error) {
 }
 
 // runKiosk serves and opens the browser fullscreen on the TV page (/?screen). When the browser exits, so does the app.
-func runKiosk(srv *http.Server, port int, dataDir string) {
+func runKiosk(srv *http.Server, port int, dataDir string, quit <-chan struct{}) {
 	out := logToFile(dataDir)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
@@ -242,7 +257,10 @@ func runKiosk(srv *http.Server, port int, dataDir string) {
 			exec.Command("notify-send", "-i", "little-reel", "Little Reel", "The browser closed right away (see little-reel.log in the data folder).").Run()
 		}
 	case <-sig:
-		cmd.Process.Kill()
+		stopBrowser(cmd, b, done)
+	case <-quit:
+		log.Print("quit requested")
+		stopBrowser(cmd, b, done)
 	}
 	srv.Close()
 }

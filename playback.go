@@ -3,6 +3,7 @@ package main
 import (
 	"math/rand"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -39,6 +40,7 @@ type Session struct {
 }
 
 type Hub struct {
+	lib      atomic.Int64
 	mu       sync.Mutex
 	sessions map[string]*Session
 	store    *Store
@@ -259,6 +261,20 @@ func (h *Hub) play(s *Session, ch int64, id string, push bool) {
 }
 
 // ChannelGone moves any session off a channel that was just deleted.
+// Bump tells every connected page the library changed (playlists or videos added, renamed, removed).
+func (h *Hub) Bump() {
+	h.lib.Add(1)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, s := range h.sessions {
+		s.mu.Lock()
+		s.publishLocked()
+		s.mu.Unlock()
+	}
+}
+
+func (h *Hub) Lib() int64 { return h.lib.Load() }
+
 func (h *Hub) ChannelGone(id int64) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

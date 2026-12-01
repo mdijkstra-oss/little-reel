@@ -15,6 +15,7 @@ import (
 )
 
 type Server struct {
+	quit   func()
 	store  *Store
 	tools  *Tools
 	cache  *Cache
@@ -44,6 +45,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/search", s.search)
 	mux.HandleFunc("GET /api/state", s.state)
 	mux.HandleFunc("POST /api/control", s.control)
+	mux.HandleFunc("POST /api/quit", s.quitKiosk)
+	mux.HandleFunc("GET /favicon.svg", favicon)
 	mux.HandleFunc("GET /api/resolve", s.resolve)
 	mux.HandleFunc("GET /api/channels", func(w http.ResponseWriter, r *http.Request) {
 		cs, err := s.store.Channels()
@@ -455,7 +458,10 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 	for {
 		select {
 		case st := <-ch:
-			b, _ := json.Marshal(st)
+			b, _ := json.Marshal(struct {
+				PlayState
+				Lib int64 `json:"lib"`
+			}{st, s.hub.Lib()})
 			fmt.Fprintf(w, "data: %s\n\n", b)
 			rc.Flush()
 		case <-keep.C:
@@ -474,4 +480,45 @@ func (s *Server) control(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, s.hub.Do(sessionID(r), c))
+}
+
+// statusRecorder remembers the status a handler wrote.
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (r *statusRecorder) WriteHeader(code int) {
+	r.status = code
+	r.ResponseWriter.WriteHeader(code)
+}
+
+// bumpOnChange tells every page about library changes: any successful write under /api/channels.
+func (s *Server) bumpOnChange(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet || !strings.HasPrefix(r.URL.Path, "/api/channels") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		rec := &statusRecorder{ResponseWriter: w, status: 200}
+		next.ServeHTTP(rec, r)
+		if rec.status < 300 {
+			s.hub.Bump()
+		}
+	})
+}
+
+// quit stops the kiosk (closes its browser and the app). It does nothing when not running with --kiosk.
+func (s *Server) quitKiosk(w http.ResponseWriter, r *http.Request) {
+	if s.quit == nil {
+		http.NotFound(w, r)
+		return
+	}
+	s.quit()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func favicon(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "image/svg+xml")
+	w.Write(iconSVG)
 }

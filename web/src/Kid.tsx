@@ -13,7 +13,7 @@ const isNight = () => {
   return q ? q === 'night' : h >= 18 || h < 7
 }
 
-type Play = { on: boolean; channel: number; video: string; paused: boolean; seq: number }
+type Play = { on: boolean; channel: number; video: string; paused: boolean; seq: number; lib?: number }
 const OFF: Play = { on: false, channel: 0, video: '', paused: false, seq: 0 }
 
 function usePlay(session: string) {
@@ -217,6 +217,12 @@ export default function Kid() {
     const popstate = () => setPath(location.pathname)
     addEventListener('popstate', popstate)
     const block = (e: Event) => {
+      const k = e as KeyboardEvent
+      if (e.type === 'keydown') {
+        // Ctrl+Alt+Q turns the kiosk off; F5 and Ctrl+R reload, for a parent at the keyboard.
+        if (k.ctrlKey && k.altKey && k.key.toLowerCase() === 'q') api('POST', '/api/quit').catch(() => {})
+        if (k.key === 'F5' || (k.ctrlKey && k.key.toLowerCase() === 'r')) return
+      }
       if (!(e.target as Element | null)?.closest?.('input,textarea')) e.preventDefault()
     }
     const evs = ['keydown', 'keyup', 'keypress', 'contextmenu', 'gesturestart', 'dblclick']
@@ -234,6 +240,11 @@ export default function Kid() {
       clearInterval(clock)
     }
   }, [])
+
+  // Playlists or videos changed somewhere (the edit page on another computer): reload the list.
+  useEffect(() => {
+    if (st.lib) loadChannels()
+  }, [st.lib])
 
   // The first start downloads yt-dlp and friends; say so on the TV instead of failing silently.
   useEffect(() => {
