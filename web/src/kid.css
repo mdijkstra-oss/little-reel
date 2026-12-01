@@ -115,7 +115,6 @@
 .logo{position:absolute;left:50%;top:50%;width:216px;height:180px;transform:translate(-50%,-50%);overflow:visible;filter:drop-shadow(0 6px 6px rgba(74,50,8,.3))}
 .logo .script{font-family:'Yellowtail',cursive}
 .mini{position:absolute;width:30px;height:30px;border-radius:50%;border:0;padding:0;font:700 15px/30px system-ui,sans-serif;text-align:center;cursor:pointer;z-index:2;box-shadow:0 2px 0 rgba(0,0,0,.35)}
-.mini.ed{right:-4px;top:-4px;background:#ffc21a;color:#4a2c00}
 .spin{width:16px;height:16px;border-radius:50%;border:3px solid rgba(0,0,0,.2);border-top-color:#06302f;display:inline-block;animation:kspin .8s linear infinite}
 @keyframes kspin{to{transform:rotate(360deg)}}
 .strip .card{position:relative}
@@ -123,21 +122,14 @@
 .strip .dot.add{top:8px;background:#fff8d6;color:#4a2c00}
 .strip .dot.add.on{background:#31d843;color:#06300f}
 .strip .dot.icon{top:50px;background:#ffc21a;color:#4a2c00}
-.mini.ed{right:-4px;top:-4px;bottom:auto;background:#ffc21a;color:#4a2c00}
 .chbtn.plus{display:flex;align-items:center;justify-content:center;font:700 120px/1 system-ui,sans-serif;color:#13595a;background:radial-gradient(circle at 35% 25%,#fff 0,#fff3d6 10%,#f5e7c8 60%,#d9c291)}
 #stage{transition:transform .4s cubic-bezier(.2,.8,.2,1)}
-.editbar{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:50;display:flex;align-items:center;gap:14px;width:min(960px,94vw)}
+.editbar{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:50;display:flex;align-items:center;gap:14px;width:min(560px,90vw)}
 .editbar .nm{flex:1.1;min-width:0;border:0;outline:none;padding:11px 22px;border-radius:26px;background:#fff8d6;color:#4a2c00;font:700 20px/1.25 system-ui,sans-serif;text-align:center;box-shadow:0 5px 0 #c77d00,0 10px 16px rgba(0,0,0,.35)}
 .editbar .nm:focus{box-shadow:0 5px 0 #c77d00,0 0 0 4px #2fc7c0,0 10px 16px rgba(0,0,0,.35)}
-.editbar .sb{flex:1.4;min-width:0;display:flex;align-items:center;gap:8px;padding:5px 6px 5px 16px;border-radius:26px;background:#fff8d6;box-shadow:0 5px 0 #c77d00,0 10px 16px rgba(0,0,0,.35)}
-.editbar .sb input{flex:1;min-width:0;border:0;outline:none;background:transparent;color:#4a2c00;font:600 16px system-ui,sans-serif}
-.editbar .sb button{border:0;border-radius:18px;padding:7px 14px;background:#2fc7c0;color:#06302f;font:700 14px system-ui,sans-serif;cursor:pointer;white-space:nowrap}
-.editbar .sb .all{background:#ffc21a;color:#4a2c00}
 .editbar .round{flex:none;width:46px;height:46px;border:0;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;font:700 22px system-ui,sans-serif;box-shadow:0 4px 0 rgba(0,0,0,.35)}
 .editbar .del{background:#d8381f;color:#fff}
-.editbar .done{background:#31d843;color:#06300f}
-.editbar .round:hover,.editbar .sb button:hover{filter:brightness(1.1)}
-.strip.e{inset:auto 0 auto 0;height:107px;padding:0 20px;gap:14px}
+.editbar .round:hover,.strip.e{inset:auto 0 auto 0;height:107px;padding:0 20px;gap:14px}
 .strip.e .card{width:190px;height:107px;border-radius:14px}
 .strip.e .dot{width:28px;height:28px;font-size:15px;line-height:28px;right:6px}
 .strip.e .dot.add{top:6px}
@@ -146,7 +138,7 @@
 .strip.e .card[draggable=true]{cursor:grab}
 .strip.e .ins{position:absolute;top:0;bottom:0;width:5px;border-radius:3px;background:#ffd23f;box-shadow:0 0 10px #ffd23f;z-index:5;pointer-events:none}
 .cap{position:absolute;left:24px;z-index:4;color:#cfeeea;font:600 13px system-ui,sans-serif;letter-spacing:.3px;pointer-events:none}
-.hint.e{top:auto;bottom:18px}
+.hint.e{top:auto;bottom:70px;font-size:15px;padding:6px 16px;max-width:560px}
 .switch{position:absolute;left:1122px;top:150px;width:34px;height:88px;border:0;padding:0;border-radius:10px;background:linear-gradient(#2a1a14,#120a08);box-shadow:inset 0 0 0 3px #e2b44a,inset 0 0 0 5px #6b4a0c,0 3px 0 #4a3208,0 6px 8px rgba(0,0,0,.4);cursor:pointer;z-index:4}
 .switch .slot{position:absolute;left:11px;top:12px;width:12px;height:64px;border-radius:6px;background:#050303;box-shadow:inset 0 2px 4px #000}
 .switch .lever{position:absolute;left:5px;top:10px;width:24px;height:32px;border-radius:8px;background:linear-gradient(#fff6dc,#d9c291);box-shadow:0 3px 0 #8a6416,0 5px 6px rgba(0,0,0,.5);transition:top .3s cubic-bezier(.3,1.4,.5,1)}
@@ -163,3 +155,18 @@
 .reel-spin{transform-box:fill-box;transform-origin:center;animation:reelspin .8s linear infinite;animation-play-state:paused}
 .reel-spin.on{animation-play-state:running}
 @keyframes reelspin{to{transform:rotate(360deg)}}
+.strip.e .card .dot{opacity:0;transition:opacity .15s}
+.strip.e .card:hover .dot{opacity:1}
+.strip .dot.add{top:6px;background:#fff8d6;color:#4a2c00}
+.strip .dot.rm{top:6px;background:#d8381f;color:#fff}
+.strip.e .card.playing{box-shadow:0 0 0 4px #ffd23f,0 0 18px rgba(255,210,63,.6)}
+.cap.dim{opacity:0}
+.tvsearch{position:absolute;left:20px;right:20px;top:324px;z-index:6;display:flex;align-items:center;gap:8px;padding:5px 6px 5px 14px;border-radius:24px;background:#fff8d6;box-shadow:0 4px 0 #c77d00,0 8px 12px rgba(0,0,0,.35)}
+.tvsearch input{flex:1;min-width:0;border:0;outline:none;background:transparent;color:#4a2c00;font:600 16px system-ui,sans-serif}
+.tvsearch button{border:0;border-radius:18px;padding:7px 14px;background:#2fc7c0;color:#06302f;font:700 14px system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+.tvsearch .all{background:#ffc21a;color:#4a2c00}
+.btn.off,.vol.off{opacity:.4;pointer-events:none}
+.popout{position:fixed;right:18px;bottom:18px;width:400px;z-index:60;background:#13312f;border-radius:16px;padding:8px 8px 10px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.popout video{width:100%;display:block;border-radius:10px;background:#000;aspect-ratio:16/9}
+.popout .ptitle{color:#fff8d6;font:600 13px system-ui,sans-serif;padding:2px 34px 8px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.popout .pclose{position:absolute;top:6px;right:8px;width:26px;height:26px;border:0;border-radius:50%;background:#d8381f;color:#fff;font:700 14px system-ui,sans-serif;cursor:pointer}

@@ -16,16 +16,6 @@ const isNight = () => {
 type Play = { on: boolean; channel: number; video: string; paused: boolean; seq: number }
 const OFF: Play = { on: false, channel: 0, video: '', paused: false, seq: 0 }
 
-// Admin pages get their own private session, so they are "alone"; everyone else shares "main".
-const adminSession = (() => {
-  let id = sessionStorage.getItem('lr-session')
-  if (!id) {
-    id = Math.random().toString(36).slice(2, 12)
-    sessionStorage.setItem('lr-session', id)
-  }
-  return id
-})()
-
 function usePlay(session: string) {
   const [st, setSt] = useState<Play>(OFF)
   useEffect(() => {
@@ -130,14 +120,15 @@ const Arrows = ({ fill, stroke }: { fill: string; stroke: string }) => (
   </svg>
 )
 
-const E = { w: 190, h: 107, pad: 20, topY: 70, botY: 214 }
+const E = { w: 190, h: 107, pad: 20, topY: 48, botY: 188 }
 const E_SCALE = E.w / BOX.w
 
 export default function Kid() {
   const screen = useMemo(() => new URLSearchParams(location.search).has('screen'), [])
   const [path, setPath] = useState(location.pathname)
   const admin = path.startsWith('/admin')
-  const [st, send] = usePlay(admin ? adminSession : 'main')
+  // Admin never plays on the TV, so it only listens to the shared state (to start on the playlist the TV is on).
+  const [st, send] = usePlay('main')
 
   const [all, setAll] = useState<Channel[]>([])
   const [loaded, setLoaded] = useState(false)
@@ -157,6 +148,7 @@ export default function Kid() {
   const [editing, setEditing] = useState<number | null>(null)
   const [playlist, setPlaylist] = useState<Video[]>([])
   const [nameDraft, setNameDraft] = useState('')
+  const [focusName, setFocusName] = useState(false)
   const [results, setResults] = useState<SearchResult[]>([])
   const [q, setQ] = useState('')
   const [searching, setSearching] = useState(false)
@@ -164,6 +156,7 @@ export default function Kid() {
   const [fromUrl, setFromUrl] = useState(false)
   const [dnd, setDnd] = useState<{ video: Video; from: 'top' | 'bottom' } | null>(null)
   const [ins, setIns] = useState<{ at: number; x: number } | null>(null)
+  const [pop, setPop] = useState<Video | null>(null)
   const [flip, setFlip] = useState(false)
 
   const tuneStart = useRef(0)
@@ -177,11 +170,14 @@ export default function Kid() {
   const volRef = useRef<HTMLDivElement>(null)
   const vidBox = useRef<HTMLDivElement>(null)
   const screenRef = useRef<HTMLDivElement>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
 
   const channels = useMemo(() => (admin ? all : all.filter((c) => c.count > 0)), [all, admin])
-  const curCh = channels.find((c) => c.id === st.channel) ?? (st.on ? undefined : channels[0])
+  const curCh = admin
+    ? all.find((c) => c.id === editing)
+    : (channels.find((c) => c.id === st.channel) ?? (st.on ? undefined : channels[0]))
   const others = channels.filter((c) => c.id !== curCh?.id)
-  const plays = screen || admin
+  const plays = screen
   const inPlaylist = useMemo(() => new Set(playlist.map((v) => v.id)), [playlist])
 
   const stars = useMemo(
@@ -208,8 +204,8 @@ export default function Kid() {
     const fit = () => setScale(Math.min(innerWidth / 1366, innerHeight / 768) * 1.05)
     fit()
     addEventListener('resize', fit)
-    const pop = () => setPath(location.pathname)
-    addEventListener('popstate', pop)
+    const popstate = () => setPath(location.pathname)
+    addEventListener('popstate', popstate)
     const block = (e: Event) => {
       if (!(e.target as Element | null)?.closest?.('input,textarea')) e.preventDefault()
     }
@@ -222,25 +218,35 @@ export default function Kid() {
     const clock = setInterval(() => setNight(isNight()), 5 * 60 * 1000)
     return () => {
       removeEventListener('resize', fit)
-      removeEventListener('popstate', pop)
+      removeEventListener('popstate', popstate)
       evs.forEach((e) => removeEventListener(e, block))
       document.removeEventListener('touchmove', blockTouch)
       clearInterval(clock)
     }
   }, [])
 
-  // Entering /admin: start from what the TV is doing, then be alone. Leaving: back to the shared TV, muted if a remote.
   useEffect(() => {
     setFlip(false)
-    if (admin) {
-      send({ cmd: 'sync' })
-      setLevel((l) => (l < 0 ? 4 : l))
-    } else {
-      setBrowse(false)
+    if (!admin) {
       setEditing(null)
-      if (!screen) setLevel(-1)
+      setPop(null)
     }
   }, [admin])
+
+  // Edit mode opens on the playlist the TV is on, or the first one.
+  useEffect(() => {
+    if (!admin || editing !== null || !loaded) return
+    const first = all.find((c) => c.id === st.channel) ?? all[0]
+    if (first) selectPlaylist(first.id, first.name)
+  }, [admin, loaded, all, st.channel, editing])
+
+  useEffect(() => {
+    if (focusName && nameRef.current) {
+      nameRef.current.focus()
+      nameRef.current.select()
+      setFocusName(false)
+    }
+  }, [focusName, editing])
 
   useEffect(() => {
     const v = vref.current
@@ -278,8 +284,8 @@ export default function Kid() {
     if (browse) closeBrowse()
   }, [st.channel])
 
-  const loading = !!st.video && (tuning || crop === undefined)
-  const showPlay = (!st.video || st.paused || blocked) && editing === null && !browse
+  const loading = !admin && !!st.video && (tuning || crop === undefined)
+  const showPlay = !admin && (!st.video || st.paused || blocked) && !browse
 
   const act = {
     next: () => send({ cmd: 'next' }),
@@ -290,11 +296,7 @@ export default function Kid() {
     toggle: () => send({ cmd: st.paused ? 'resume' : 'pause' }),
   }
 
-  // Where the playing video sits when it is shrunk into a card (one row, or the editor's top row).
-  const slot = (sx: number) =>
-    editing !== null
-      ? 'translate(' + (E.pad - sx) + 'px, ' + E.topY + 'px) scale(' + E_SCALE + ')'
-      : 'translate(' + (CARD.pad - sx) + 'px, ' + CARD_Y + 'px) scale(' + CARD_SCALE + ')'
+  const slot = (sx: number) => 'translate(' + (CARD.pad - sx) + 'px, ' + CARD_Y + 'px) scale(' + CARD_SCALE + ')'
 
   const resetVidBox = () => {
     clearTimeout(scrollTimer.current)
@@ -309,7 +311,7 @@ export default function Kid() {
 
   const armIdle = () => {
     clearTimeout(idleTimer.current)
-    if (!admin) idleTimer.current = window.setTimeout(closeBrowse, 20000)
+    idleTimer.current = window.setTimeout(closeBrowse, 20000)
   }
 
   const openBrowse = async () => {
@@ -352,7 +354,7 @@ export default function Kid() {
   }
 
   const onScreenDown = (e: React.PointerEvent) => {
-    if (browse || editing !== null) return
+    if (admin || browse) return
     if (st.video) setPressing(true)
     press.current = {
       x: e.clientX,
@@ -373,7 +375,7 @@ export default function Kid() {
     if (!press.current) return
     cancelPress()
     if (!st.video) {
-      if (!admin && channels.length) act.start()
+      if (channels.length) act.start()
       return
     }
     const v = vref.current
@@ -395,27 +397,17 @@ export default function Kid() {
     setOpen(!open)
   }
 
-  // ---- edit mode: playlists ----
-  const openEditor = async (id: number, name?: string) => {
+  // ---- admin: playlists ----
+  const selectPlaylist = async (id: number, name?: string) => {
     setOpen(false)
-    setBrowse(false)
+    setPop(null)
+    setEditing(id)
     setResults([])
     setQ('')
     setFromUrl(false)
     setSearchErr('')
-    scrollX.current = 0
-    setEditing(id)
     setNameDraft(name ?? all.find((c) => c.id === id)?.name ?? '')
-    await act.channel(id)
     setPlaylist(await api<Video[]>('GET', '/api/channels/' + id + '/videos').catch(() => []))
-    send({ cmd: 'pause' })
-  }
-
-  const closeEditor = () => {
-    setEditing(null)
-    setResults([])
-    setQ('')
-    setHint({ text: '', on: false })
   }
 
   const createPlaylist = async () => {
@@ -423,7 +415,8 @@ export default function Kid() {
     const name = 'New playlist ' + (used.length ? Math.max(...used) + 1 : 1)
     const { id } = await api<{ id: number }>('POST', '/api/channels', { name })
     await loadChannels()
-    await openEditor(id, name)
+    await selectPlaylist(id, name)
+    setFocusName(true)
   }
 
   const commitName = async () => {
@@ -442,8 +435,9 @@ export default function Kid() {
     const c = all.find((x) => x.id === editing)
     if (!c || !confirm('Delete "' + c.name + '"? The videos can be added again later.')) return
     await api('DELETE', '/api/channels/' + c.id)
-    setEditing(null)
+    setPop(null)
     await loadChannels()
+    setEditing(null)
   }
 
   const putOrder = (vs: Video[]) =>
@@ -582,10 +576,9 @@ export default function Kid() {
 
   const iconOf = (c?: Channel) => (c && c.icon ? '/thumbs/' + c.icon + '.jpg' : '')
   const ringList = admin && open ? channels : others
-  const stageT =
-    editing !== null
-      ? 'translate(-50%, calc(-50% + 40px)) scale(' + scale * 0.9 + ')'
-      : 'translate(-50%,-50%) scale(' + scale + ')'
+  const stageT = admin
+    ? 'translate(-50%, calc(-50% + 40px)) scale(' + scale * 0.9 + ')'
+    : 'translate(-50%,-50%) scale(' + scale + ')'
   const thumb = (v: Video) => (
     <img src={'/thumbs/' + v.id + '.jpg'} alt="" loading="lazy" decoding="async" draggable={false} onError={(e) => ((e.target as HTMLImageElement).src = 'https://i.ytimg.com/vi/' + v.id + '/mqdefault.jpg')} />
   )
@@ -629,9 +622,10 @@ export default function Kid() {
         ))}
       </div>
 
-      {editing !== null && (
+      {admin && editing !== null && (
         <div className="editbar">
           <input
+            ref={nameRef}
             className="nm"
             value={nameDraft}
             placeholder="Playlist name"
@@ -639,16 +633,17 @@ export default function Kid() {
             onBlur={commitName}
             onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
           />
-          <div className="sb">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4a2c00" strokeWidth="3" strokeLinecap="round"><circle cx="10" cy="10" r="6.5" /><path d="M15 15l6 6" /></svg>
-            <input value={q} placeholder="Search YouTube or paste a link" onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && runSearch()} />
-            <button onClick={runSearch} disabled={searching}>{searching ? <span className="spin" /> : 'Go'}</button>
-            {fromUrl && results.length > 1 && <button className="all" onClick={addAll} disabled={searching}>Add all {results.length}</button>}
-          </div>
           <button className="round del" title="Delete playlist" onClick={deleteEditing}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" /></svg>
           </button>
-          <button className="round done" title="Done" onClick={closeEditor}>✓</button>
+        </div>
+      )}
+
+      {admin && pop && (
+        <div className="popout">
+          <div className="ptitle" title={pop.title}>{pop.title}</div>
+          <button className="pclose" title="Close" onClick={() => setPop(null)}>✕</button>
+          <video key={pop.id} src={'/api/videos/' + pop.id + '/stream'} controls autoPlay playsInline />
         </div>
       )}
 
@@ -664,42 +659,44 @@ export default function Kid() {
               onPointerCancel={cancelPress}
               onPointerLeave={cancelPress}
             >
-              <div
-                className={'vid' + (browse || editing !== null || zoomFrom ? ' card' : '')}
-                ref={vidBox}
-                style={{
-                  transformOrigin: '0 0',
-                  transform: browse || editing !== null
-                    ? slot(scrollX.current)
-                    : zoomFrom
-                      ? 'translate(' + zoomFrom.x + 'px, ' + zoomFrom.y + 'px) scale(' + CARD_SCALE + ')'
-                      : undefined,
-                  transition: zoomFrom ? 'none' : undefined,
-                }}
-              >
-                {st.video && (
-                  <video
-                    key={st.seq}
-                    ref={vref}
-                    src={'/api/videos/' + st.video + '/stream'}
-                    autoPlay
-                    playsInline
-                    style={videoStyle(crop)}
-                    onCanPlay={(e) => !st.paused && e.currentTarget.paused && e.currentTarget.play().catch(() => setBlocked(true))}
-                    onPlaying={() => {
-                      errors.current = 0
-                      setTimeout(() => setTuning(false), Math.max(0, 300 - (Date.now() - tuneStart.current)))
-                    }}
-                    onEnded={() => plays && send({ cmd: 'ended', seq: st.seq })}
-                    onError={() => {
-                      if (plays && ++errors.current <= 3) setTimeout(act.next, 1500)
-                    }}
-                  />
-                )}
-                <Preview id={st.video} loading={loading} />
-              </div>
+              {!admin && (
+                <div
+                  className={'vid' + (browse || zoomFrom ? ' card' : '')}
+                  ref={vidBox}
+                  style={{
+                    transformOrigin: '0 0',
+                    transform: browse
+                      ? slot(scrollX.current)
+                      : zoomFrom
+                        ? 'translate(' + zoomFrom.x + 'px, ' + zoomFrom.y + 'px) scale(' + CARD_SCALE + ')'
+                        : undefined,
+                    transition: zoomFrom ? 'none' : undefined,
+                  }}
+                >
+                  {st.video && (
+                    <video
+                      key={st.seq}
+                      ref={vref}
+                      src={'/api/videos/' + st.video + '/stream'}
+                      autoPlay
+                      playsInline
+                      style={videoStyle(crop)}
+                      onCanPlay={(e) => !st.paused && e.currentTarget.paused && e.currentTarget.play().catch(() => setBlocked(true))}
+                      onPlaying={() => {
+                        errors.current = 0
+                        setTimeout(() => setTuning(false), Math.max(0, 300 - (Date.now() - tuneStart.current)))
+                      }}
+                      onEnded={() => plays && send({ cmd: 'ended', seq: st.seq })}
+                      onError={() => {
+                        if (plays && ++errors.current <= 3) setTimeout(act.next, 1500)
+                      }}
+                    />
+                  )}
+                  <Preview id={st.video} loading={loading} />
+                </div>
+              )}
 
-              {browse && editing === null && (
+              {!admin && browse && (
                 <div className="strip" onScroll={onStripScroll} onPointerDown={armIdle} onClick={(e) => e.target === e.currentTarget && closeBrowse()}>
                   <div className="card current" onClick={closeBrowse} {...hover(browseCur)} />
                   {browseVids.map((v) => (
@@ -711,30 +708,29 @@ export default function Kid() {
                 </div>
               )}
 
-              {editing !== null && (
+              {admin && editing !== null && (
                 <>
-                  <div className="cap" style={{ top: E.topY - 26 }}>{results.length ? 'Search results' : 'Search above to find videos to add'}</div>
-                  <div className="strip e" style={{ top: E.topY }} onScroll={onStripScroll} onDragOver={onTopOver} onDrop={onTopDrop}>
-                    <div className="card current" onClick={act.toggle} {...hover(null)} />
+                  <div className={'cap' + (hint.on ? ' dim' : '')} style={{ top: E.topY - 24 }}>{results.length ? 'Search results' : 'Search below to find videos to add'}</div>
+                  <div className="strip e" style={{ top: E.topY }} onDragOver={onTopOver} onDrop={onTopDrop}>
                     {results.map((v) => (
                       <div
                         key={v.id}
-                        className={'card' + (inPlaylist.has(v.id) ? ' member' : '')}
+                        className={'card' + (inPlaylist.has(v.id) ? ' member' : '') + (pop?.id === v.id ? ' playing' : '')}
                         draggable
                         onDragStart={(e) => startDrag(e, v, 'top')}
                         onDragEnd={endDrag}
-                        onClick={() => act.video(v.id)}
+                        onClick={() => setPop(v)}
                         {...hover(v)}
                       >
                         {thumb(v)}
-                        <button className={'dot add' + (inPlaylist.has(v.id) ? ' on' : '')} title={inPlaylist.has(v.id) ? 'Remove from playlist' : 'Add to playlist'} onClick={(e) => { e.stopPropagation(); if (inPlaylist.has(v.id)) removeFromPlaylist(v); else addToPlaylist(v) }}>
-                          {inPlaylist.has(v.id) ? '✓' : '+'}
-                        </button>
+                        {!inPlaylist.has(v.id) && (
+                          <button className="dot add" title="Add to playlist" onClick={(e) => { e.stopPropagation(); addToPlaylist(v) }}>+</button>
+                        )}
                       </div>
                     ))}
                     <div className="endpad" />
                   </div>
-                  <div className="cap" style={{ top: E.botY - 26 }}>In this playlist · {playlist.length}</div>
+                  <div className={'cap' + (hint.on ? ' dim' : '')} style={{ top: E.botY - 24 }}>In this playlist · {playlist.length}</div>
                   <div
                     className={'strip e drop' + (dnd ? ' live' : '')}
                     style={{ top: E.botY }}
@@ -745,43 +741,53 @@ export default function Kid() {
                     {playlist.map((v) => (
                       <div
                         key={v.id}
-                        className={'card member' + (v.id === st.video ? ' playing' : '')}
+                        className={'card' + (pop?.id === v.id ? ' playing' : '')}
                         draggable
                         onDragStart={(e) => startDrag(e, v, 'bottom')}
                         onDragEnd={endDrag}
-                        onClick={() => act.video(v.id)}
+                        onClick={() => setPop(v)}
                         {...hover(v)}
                       >
                         {thumb(v)}
-                        <button className="dot add on" title="Remove from playlist" onClick={(e) => { e.stopPropagation(); removeFromPlaylist(v) }}>✓</button>
+                        <button className="dot rm" title="Remove from playlist" onClick={(e) => { e.stopPropagation(); removeFromPlaylist(v) }}>✕</button>
                         <button className="dot icon" title="Use as the playlist icon" onClick={(e) => { e.stopPropagation(); setIcon(v) }}>★</button>
                       </div>
                     ))}
                     {ins && <div className="ins" style={{ left: ins.x }} />}
                     <div className="endpad" />
                   </div>
+                  <div className="tvsearch">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4a2c00" strokeWidth="3" strokeLinecap="round"><circle cx="10" cy="10" r="6.5" /><path d="M15 15l6 6" /></svg>
+                    <input value={q} placeholder="Search YouTube or paste a link" onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && runSearch()} />
+                    <button onClick={runSearch} disabled={searching}>{searching ? <span className="spin" /> : 'Go'}</button>
+                    {fromUrl && results.length > 1 && <button className="all" onClick={addAll} disabled={searching}>Add all {results.length}</button>}
+                  </div>
+                  <div className={'hint e' + (hint.on || searchErr ? ' on' : '')}>{searchErr || hint.text}</div>
                 </>
               )}
 
-              {(browse || editing !== null) && <div className={'hint' + (hint.on ? ' on' : '') + (editing !== null ? ' e' : '')}>{searchErr || hint.text}</div>}
+              {!admin && browse && <div className={'hint' + (hint.on ? ' on' : '')}>{hint.text}</div>}
               {showPlay && (
                 <div className={'power' + (st.video ? ' paused' : '')}>
-                  {!loaded ? null : st.video || (!admin && channels.length) ? (
+                  {!loaded ? null : st.video || channels.length ? (
                     <span className="tri">
                       <svg width="70" height="70" viewBox="0 0 100 100"><path d="M28 12 L88 50 L28 88Z" fill="#fff8d6" stroke="#9a5d00" strokeWidth="10" strokeLinejoin="round" /></svg>
                     </span>
                   ) : (
-                    <span>{admin ? 'Open the circle menu and press + to make a playlist' : 'Nothing to watch yet. Parents: open /admin'}</span>
+                    <span>Nothing to watch yet. Parents: open /admin</span>
                   )}
                 </div>
+              )}
+              {admin && loaded && editing === null && (
+                <div className="power paused"><span>Open the circle menu and press + to make a playlist</span></div>
               )}
             </div>
           </div>
 
-          <button className="btn back" onClick={() => { closeBrowse(); act.back() }}><Arrows fill="#f1fffd" stroke="#0c6b6b" /></button>
-          <button className="btn next" onClick={() => { closeBrowse(); act.next() }}><Arrows fill="#fff8d6" stroke="#9a5d00" /></button>
+          <button className={'btn back' + (admin ? ' off' : '')} onClick={() => { closeBrowse(); act.back() }}><Arrows fill="#f1fffd" stroke="#0c6b6b" /></button>
+          <button className={'btn next' + (admin ? ' off' : '')} onClick={() => { closeBrowse(); act.next() }}><Arrows fill="#fff8d6" stroke="#9a5d00" /></button>
           <div
-            className="vol"
+            className={'vol' + (admin ? ' off' : '')}
             ref={volRef}
             onPointerDown={(e) => {
               volDrag.current = true
@@ -819,10 +825,9 @@ export default function Kid() {
                     role="button"
                     title={admin ? c.name : undefined}
                     style={{ ...tint(c.id), '--x': Math.cos(a) * 165 + 'px', '--y': Math.sin(a) * 165 + 'px', '--dl': n * 35 + 'ms' } as React.CSSProperties}
-                    onClick={() => { setOpen(false); act.channel(c.id) }}
+                    onClick={() => { if (admin) selectPlaylist(c.id, c.name); else { setOpen(false); act.channel(c.id) } }}
                   >
                     {iconOf(c) && <img src={iconOf(c)} alt="" />}
-                    {admin && <button className="mini ed" title="Edit playlist" onClick={(e) => { e.stopPropagation(); openEditor(c.id, c.name) }}>✎</button>}
                   </div>
                 )
               })}
