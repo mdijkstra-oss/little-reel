@@ -49,7 +49,6 @@ function Preview({ id, loading }: { id: string; loading: boolean }) {
   )
 }
 
-// 1940s radio-premium style enamel club pin: serrated gold rim, red band with arched lettering, film reel.
 const star = (cx: number, cy: number, r: number) =>
   Array.from({ length: 10 }, (_, i) => {
     const a = (i * Math.PI) / 5 - Math.PI / 2
@@ -57,51 +56,35 @@ const star = (cx: number, cy: number, r: number) =>
     return `${(cx + Math.cos(a) * rr).toFixed(1)},${(cy + Math.sin(a) * rr).toFixed(1)}`
   }).join(' ')
 
-const RIM = (() => {
-  let d = ''
-  for (let i = 0; i < 360; i++) {
-    const a = (i / 360) * Math.PI * 2
-    const r = 95 + 3.4 * Math.cos(a * 24)
-    d += (i ? 'L' : 'M') + (100 + Math.cos(a) * r).toFixed(1) + ' ' + (100 + Math.sin(a) * r).toFixed(1)
-  }
-  return d + 'Z'
-})()
-
-function Pin() {
+// The lettering is the shape: chunky cream letters, dark outline, gold drop edge; a film reel above.
+function Mark() {
+  const word = (y: number, size: number, len: number, text: string, dy: number, fill: string, stroke: string, sw: number) => (
+    <text x="110" y={y + dy} fontSize={size} textAnchor="middle" textLength={len} lengthAdjust="spacingAndGlyphs"
+      fill={fill} stroke={stroke} strokeWidth={sw} strokeLinejoin="round" paintOrder="stroke" className="word">
+      {text}
+    </text>
+  )
   return (
-    <svg className="pin" viewBox="0 0 200 200" aria-hidden>
-      <defs>
-        <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#ffe9a0" />
-          <stop offset=".5" stopColor="#d9a93a" />
-          <stop offset="1" stopColor="#7a5a14" />
-        </linearGradient>
-        <path id="arcTop" d="M 37.5 100 A 62.5 62.5 0 0 1 162.5 100" />
-        <path id="arcBot" d="M 25.5 100 A 74.5 74.5 0 0 0 174.5 100" />
-      </defs>
-      <path d={RIM} fill="url(#gold)" />
-      <circle cx="100" cy="100" r="86" fill="#7a5a14" />
-      <circle cx="100" cy="100" r="84" fill="url(#gold)" />
-      <circle cx="100" cy="100" r="79" fill="#d8381f" />
-      <circle cx="100" cy="100" r="57" fill="#a82814" />
-      <circle cx="100" cy="100" r="55.5" fill="#fff1cf" />
-      <text className="arc" textAnchor="middle" fill="#fff1cf">
-        <textPath href="#arcTop" startOffset="50%">LITTLE REEL</textPath>
-      </text>
-      <text className="arc small" textAnchor="middle" fill="#ffd86b">
-        <textPath href="#arcBot" startOffset="50%">TV CLUB</textPath>
-      </text>
-      <polygon points={star(30, 100, 7)} fill="#ffd86b" />
-      <polygon points={star(170, 100, 7)} fill="#ffd86b" />
-      <circle cx="100" cy="100" r="44" fill="#13595a" />
-      <circle cx="100" cy="100" r="44" fill="none" stroke="#2fc7c0" strokeWidth="3" />
-      {Array.from({ length: 6 }, (_, i) => {
-        const a = (i * Math.PI) / 3 - Math.PI / 2
-        return <circle key={i} cx={100 + Math.cos(a) * 25} cy={100 + Math.sin(a) * 25} r="9.5" fill="#fff1cf" />
-      })}
-      <circle cx="100" cy="100" r="9" fill="#ffc21a" stroke="#a86a00" strokeWidth="2.5" />
-      <circle cx="100" cy="100" r="3" fill="#a86a00" />
-      <path d="M28 78 A 74 74 0 0 1 96 27" fill="none" stroke="rgba(255,255,255,.6)" strokeWidth="7" strokeLinecap="round" />
+    <svg className="mark" viewBox="0 0 220 262" aria-hidden>
+      <g>
+        <circle cx="110" cy="50" r="46" fill="#4a1810" />
+        <circle cx="110" cy="50" r="42" fill="#13595a" />
+        <circle cx="110" cy="50" r="42" fill="none" stroke="#2fc7c0" strokeWidth="3" />
+        {Array.from({ length: 6 }, (_, i) => {
+          const a = (i * Math.PI) / 3 - Math.PI / 2
+          return <circle key={i} cx={110 + Math.cos(a) * 24} cy={50 + Math.sin(a) * 24} r="9" fill="#fff3d6" stroke="#4a1810" strokeWidth="2" />
+        })}
+        <circle cx="110" cy="50" r="9" fill="#ffc21a" stroke="#4a1810" strokeWidth="3" />
+        <path d="M80 26 A 38 38 0 0 1 120 12" fill="none" stroke="rgba(255,255,255,.5)" strokeWidth="5" strokeLinecap="round" />
+      </g>
+      <polygon points={star(26, 108, 9)} fill="#e2a92f" stroke="#4a1810" strokeWidth="2.5" strokeLinejoin="round" />
+      <polygon points={star(194, 108, 9)} fill="#e2a92f" stroke="#4a1810" strokeWidth="2.5" strokeLinejoin="round" />
+      {word(122, 36, 138, 'LITTLE', 7, '#4a1810', '#4a1810', 9)}
+      {word(122, 36, 138, 'LITTLE', 3.5, '#e2a92f', '#4a1810', 9)}
+      {word(122, 36, 138, 'LITTLE', 0, '#fff3d6', '#4a1810', 9)}
+      {word(206, 82, 204, 'REEL', 10, '#4a1810', '#4a1810', 12)}
+      {word(206, 82, 204, 'REEL', 5, '#e2a92f', '#4a1810', 12)}
+      {word(206, 82, 204, 'REEL', 0, '#fff3d6', '#4a1810', 12)}
     </svg>
   )
 }
@@ -527,7 +510,7 @@ export default function Kid() {
               {curCh && <img src={`/thumbs/${curCh.icon}.jpg`} alt="" />}
             </button>
             <div className="grille">
-              <Pin />
+              <Mark />
             </div>
           </div>
         </div>
