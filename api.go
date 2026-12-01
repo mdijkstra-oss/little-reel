@@ -18,6 +18,7 @@ type Server struct {
 	store  *Store
 	tools  *Tools
 	cache  *Cache
+	hub    *Hub
 	thumbs string
 }
 
@@ -41,6 +42,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 		writeJSON(w, 200, s.tools.Status())
 	})
 	mux.HandleFunc("GET /api/search", s.search)
+	mux.HandleFunc("GET /api/state", s.state)
+	mux.HandleFunc("POST /api/control", s.control)
 	mux.HandleFunc("GET /api/resolve", s.resolve)
 	mux.HandleFunc("GET /api/channels", func(w http.ResponseWriter, r *http.Request) {
 		cs, err := s.store.Channels()
@@ -85,6 +88,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 			fail(w, 500, err)
 			return
 		}
+		s.hub.ChannelGone(chanID(r))
 		w.WriteHeader(204)
 	})
 	mux.HandleFunc("GET /api/channels/{id}/videos", func(w http.ResponseWriter, r *http.Request) {
@@ -105,13 +109,6 @@ func (s *Server) routes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("GET /api/videos/{vid}/stream", s.stream)
 	mux.HandleFunc("GET /api/videos/{vid}/crop", s.crop)
-	mux.HandleFunc("POST /api/videos/{vid}/prefetch", func(w http.ResponseWriter, r *http.Request) {
-		// Long videos start playing within seconds anyway; prefetching them would download hours of video.
-		if id := r.PathValue("vid"); idRe.MatchString(id) && s.tools.Ready() && s.store.Duration(id) <= 30*60 {
-			s.cache.Prefetch(id)
-		}
-		w.WriteHeader(202)
-	})
 }
 
 type searchResult struct {
@@ -162,18 +159,29 @@ func (s *Server) resolve(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) addVideos(w http.ResponseWriter, r *http.Request) {
 	var b struct {
-		URL string `json:"url"`
+		URL    string  `json:"url"`
+		Videos []Entry `json:"videos"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&b); err != nil || b.URL == "" {
-		fail(w, 400, fmt.Errorf("url required"))
+	if err := json.NewDecoder(r.Body).Decode(&b); err != nil || (b.URL == "" && len(b.Videos) == 0) {
+		fail(w, 400, fmt.Errorf("url or videos required"))
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
-	defer cancel()
-	es, err := s.tools.Resolve(ctx, b.URL)
-	if err != nil {
-		fail(w, 502, err)
-		return
+	// Videos already known to the caller (search results) skip the slow yt-dlp lookup.
+	var es []Entry
+	for _, v := range b.Videos {
+		if idRe.MatchString(v.ID) && v.Title != "" {
+			es = append(es, v)
+		}
+	}
+	if len(es) == 0 {
+		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
+		defer cancel()
+		var err error
+		es, err = s.tools.Resolve(ctx, b.URL)
+		if err != nil {
+			fail(w, 502, err)
+			return
+		}
 	}
 	ch := chanID(r)
 	added := 0
@@ -391,4 +399,45 @@ func (s *Server) tail(w http.ResponseWriter, r *http.Request, j *job) {
 		case <-time.After(50 * time.Millisecond):
 		}
 	}
+}
+
+func sessionID(r *http.Request) string {
+	id := r.URL.Query().Get("session")
+	if id == "" || len(id) > 64 {
+		return "main"
+	}
+	return id
+}
+
+// state streams the session's PlayState as server-sent events, starting with the current one.
+func (s *Server) state(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	ch, done := s.hub.session(sessionID(r)).subscribe()
+	defer done()
+	rc := http.NewResponseController(w)
+	keep := time.NewTicker(15 * time.Second)
+	defer keep.Stop()
+	for {
+		select {
+		case st := <-ch:
+			b, _ := json.Marshal(st)
+			fmt.Fprintf(w, "data: %s\n\n", b)
+			rc.Flush()
+		case <-keep.C:
+			fmt.Fprint(w, ": ping\n\n")
+			rc.Flush()
+		case <-r.Context().Done():
+			return
+		}
+	}
+}
+
+func (s *Server) control(w http.ResponseWriter, r *http.Request) {
+	var c Cmd
+	if err := json.NewDecoder(r.Body).Decode(&c); err != nil {
+		fail(w, 400, err)
+		return
+	}
+	writeJSON(w, 200, s.hub.Do(sessionID(r), c))
 }

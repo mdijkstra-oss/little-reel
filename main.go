@@ -68,7 +68,8 @@ func main() {
 			log.Printf("tools setup failed: %v", err)
 		}
 	}()
-	s := &Server{store: store, tools: tools, cache: NewCache(*cacheDir, int64(*cacheGB*1e9), tools), thumbs: thumbs}
+	cache := NewCache(*cacheDir, int64(*cacheGB*1e9), tools)
+	s := &Server{store: store, tools: tools, cache: cache, hub: NewHub(store, cache, tools), thumbs: thumbs}
 
 	go s.backfillThumbs()
 

@@ -8,11 +8,11 @@ Status: design phase. Visual base for the kid UI: `concepts/c/index.html` (stati
 
 Personal tool for one child on one laptop. Keep it as small and simple as possible. No queues, no sync, no accounts, no auth, no config systems, no abstractions for hypothetical futures. If something isn't needed on day one, leave it out. When in doubt, build less.
 
-## The three parts (one repo, one Go binary)
+## The parts (one repo, one Go binary)
 
-1. **Kid player**: React app, embedded in the Go binary (`go:embed`), served at `/`.
-2. **Backend**: Go, REST + SQLite, shells out to yt-dlp/ffmpeg, manages the video cache.
-3. **Manager page**: a second route of the same React app at `/admin`. For parents only. Replaces the earlier browser-extension idea.
+1. **Player**: React app embedded in the Go binary (`go:embed`), served at `/`.
+2. **Edit mode**: the same app at `/admin`: just a client-side route (single-page app, no reload) that adds the edit controls and detaches you from the shared TV. A "To player" button goes back.
+3. **Backend**: Go, REST + SQLite, server-sent events for live state, shells out to yt-dlp/ffmpeg, manages the video cache.
 
 ## Content model
 
@@ -33,19 +33,21 @@ Personal tool for one child on one laptop. Keep it as small and simple as possib
   - Format: `height<=720` mp4 (H.264); fall back to VP9/webm if Firefox lacks H.264. Test on the real laptop.
 - **Playback streams while it downloads.** Uncached videos are not downloaded first: yt-dlp pipes video and audio into ffmpeg, which remuxes (no re-encode) into a fragmented mp4 written to the cache. The stream endpoint tails that growing file, so playback starts after ~7-10s regardless of video length (an hour-long video starts as fast as a short one). No seeking (the UI has none). Finished files are served normally with range support.
 - If nobody is watching an unfinished download any more (she hit next), it is cancelled. Prefetch only runs for videos up to 30 minutes.
-- **Prefetch**: while a video plays, the next autoplay pick (from channels already in the library, <=30 min) is downloaded in the background. Nothing else is fetched ahead of time.
+- **Prefetch**: the server prefetches the next autoplay pick (<=30 min) while the current video plays.
 - **Baked-in black bars**: some source videos have black borders inside the frame. ffmpeg `cropdetect` finds the real picture (sampled at several points, union of results, ignored if marginal or implausible); the player zooms to it with CSS. No re-encode.
-- Endpoints (sketch): list channels; list a channel's videos; create/rename/delete channel; add video or playlist URL to a channel; remove video; set icon; search; stream video.
+- Endpoints: channels CRUD, channel videos (add by URL, or by already-known video entries for instant adds), search, resolve (preview a URL's contents), stream, crop, state (SSE), control.
 - **No auth.** The manager page is open to the local network; the kid UI never links to it and kiosk mode has no URL bar.
 - Search source: yt-dlp `ytsearch` (no setup), hidden behind one function so it can be swapped for the YouTube Data API later. Shorts filtered out of results.
 
-## Manager page (`/admin`)
+## Shared TV and edit mode
 
-- A bookmark for the parents on any browser (`http://her-laptop:PORT/admin`).
-- Search box -> results with thumbnail, title, duration. Each result: **Add** (pick an existing channel or create one inline) and **Play** (opens the video on YouTube in a new tab to preview).
-- Paste a video or playlist URL to add.
-- Manage channels: rename, change icon, remove videos, delete channel.
-- Easy for a non-technical second user.
+- **The server owns what the TV is doing** (`on`, channel, video, paused, seq) in a *session*. `main` is the shared one. Pages subscribe over server-sent events (`GET /api/state?session=`) and send commands (`POST /api/control?session=`: start, channel, video, next, back, pause, resume, ended, sync). The server also picks the next video (no-repeat rules, history for back) and prefetches it (only videos up to 30 min).
+- **Screen vs remote**: her laptop's kiosk launcher opens `/?screen`: that page plays with sound and is the one that reports "ended". Any other page on `/` is a **remote**: it shows the same TV, plays the video **muted** (use the volume bar to unmute, volume is per page), and pressing next/back/channel/pause/a card changes her TV for real.
+- **Edit mode (`/admin`)**: you get a private session (a copy of the TV at that moment), so you are alone: preview and browse without changing her TV. Library edits (create/rename/delete channel, add/remove videos, set icon) are global. A bar at the top says "Edit mode · <channel>" with **Search** and **To player**.
+  - Circle menu: a **+** circle creates a channel (name box on the TV); each channel circle gets × (delete, confirm) and ✎ (rename).
+  - **Search**: a search box over the carousel; accepts a YouTube search or a pasted video/playlist/channel link (with "Add all N"). Result cards: click plays a private preview; the **+/✓** dot adds/removes the video from the channel being edited (green outline = in the channel); **★** sets it as the channel icon. Hover shows the title.
+  - The channel on the TV is the channel being edited. An empty channel can be selected.
+- Not built yet: a one-off "play this search result on her TV", and the kiosk launcher needs the browser set to allow autoplay without a tap (otherwise a remote's "next" can't start sound on her page).
 
 ## Kid UI
 

@@ -119,3 +119,32 @@
 .panel>.grille{left:16px;top:246px;width:248px;height:334px;border-radius:30px;padding:18px;background:radial-gradient(circle,#b89d68 0 3.5px,transparent 4.5px) 0 0/23.5px 22.9px content-box content-box,#f5e7c8 border-box;box-shadow:inset 0 0 0 7px #e5d1a6,inset 0 8px 16px rgba(80,40,0,.3),0 3px 0 #fff6dc}
 .logo{position:absolute;left:50%;top:50%;width:216px;height:180px;transform:translate(-50%,-50%);overflow:visible;filter:drop-shadow(0 6px 6px rgba(74,50,8,.3))}
 .logo .script{font-family:'Yellowtail',cursive}
+.adminbar{position:fixed;top:3px;left:50%;transform:translateX(-50%);z-index:50;display:flex;align-items:center;gap:10px;padding:3px 5px 3px 12px;border-radius:999px;background:#13312f;color:#fff8d6;font:600 12px/1 system-ui,sans-serif;box-shadow:0 2px 0 rgba(0,0,0,.3)}
+.adminbar b{color:#ffd23f}
+.adminbar span{opacity:.85;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.adminbar button{display:flex;align-items:center;gap:5px;border:0;border-radius:999px;padding:5px 10px;background:#2fc7c0;color:#06302f;font:700 12px system-ui,sans-serif;cursor:pointer}
+.adminbar button:hover{filter:brightness(1.1)}
+.opt.plus{display:flex;align-items:center;justify-content:center;font:700 64px/1 system-ui,sans-serif;color:#13595a;background:radial-gradient(circle at 35% 25%,#fff 0,#fff3d6 12%,#f5e7c8 60%,#d9c291)}
+.mini{position:absolute;width:30px;height:30px;border-radius:50%;border:0;padding:0;font:700 15px/30px system-ui,sans-serif;text-align:center;cursor:pointer;z-index:2;box-shadow:0 2px 0 rgba(0,0,0,.35)}
+.mini.x{right:-4px;top:-4px;background:#d8381f;color:#fff}
+.mini.ed{right:-4px;bottom:-4px;background:#ffc21a;color:#4a2c00}
+.mini.big{width:38px;height:38px;font-size:19px;line-height:38px;z-index:6;right:auto;bottom:auto}
+.panel>.mini.x.big{left:204px;top:20px}
+.panel>.mini.ed.big{left:204px;top:184px}
+.namebox{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:7;display:flex;gap:8px;padding:14px;border-radius:20px;background:#13312f;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.namebox input{width:360px;font:600 22px system-ui,sans-serif;padding:10px 14px;border-radius:12px;border:3px solid #2fc7c0;background:#fff8d6;color:#4a2c00;outline:none}
+.namebox button{width:52px;border:0;border-radius:12px;font:700 24px system-ui,sans-serif;cursor:pointer;background:#ffc21a;color:#4a2c00}
+.searchbar{position:absolute;left:20px;right:20px;top:14px;z-index:6;display:flex;gap:8px}
+.searchbar input{flex:1;min-width:0;font:600 17px system-ui,sans-serif;padding:9px 14px;border-radius:12px;border:3px solid #2fc7c0;background:#fff8d6;color:#4a2c00;outline:none}
+.searchbar button{border:0;border-radius:12px;padding:0 16px;font:700 15px system-ui,sans-serif;cursor:pointer;background:#2fc7c0;color:#06302f;white-space:nowrap}
+.searchbar .all{background:#ffc21a;color:#4a2c00}
+.spin{width:16px;height:16px;border-radius:50%;border:3px solid rgba(0,0,0,.2);border-top-color:#06302f;display:inline-block;animation:kspin .8s linear infinite}
+@keyframes kspin{to{transform:rotate(360deg)}}
+.hint.low{top:72px}
+.strip .card{position:relative}
+.strip.admin .card:not(.member):not(.current) img{filter:grayscale(.65) brightness(.75)}
+.strip.admin .card.member:not(.current){box-shadow:0 0 0 4px #31d843,0 8px 18px rgba(0,0,0,.5)}
+.strip .dot{position:absolute;right:8px;width:34px;height:34px;border-radius:50%;border:0;padding:0;font:700 18px/34px system-ui,sans-serif;text-align:center;cursor:pointer;box-shadow:0 2px 0 rgba(0,0,0,.4)}
+.strip .dot.add{top:8px;background:#fff8d6;color:#4a2c00}
+.strip .dot.add.on{background:#31d843;color:#06300f}
+.strip .dot.icon{top:50px;background:#ffc21a;color:#4a2c00}
