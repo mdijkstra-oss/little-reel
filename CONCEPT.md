@@ -2,6 +2,8 @@
 
 A curated, locally-run video viewer for a 2.5-year-old, built like a toy TV. Only videos the parent has explicitly added, grouped into "TV channels". No search for her, no shorts, no ads, no suggestions, no sync.
 
+See [README.md](README.md) for what exists and how to install it.
+
 Status: design phase. Visual base for the kid UI: `concepts/c/index.html` (static mockup, working interactions).
 
 ## Scope: personal, minimal

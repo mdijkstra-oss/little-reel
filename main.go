@@ -35,7 +35,16 @@ func main() {
 	data := flag.String("data", "", "data dir (default: user config dir)")
 	cacheDir := flag.String("cache", "", "video cache dir (default: user cache dir)")
 	cacheGB := flag.Float64("cache-gb", 3, "video cache size cap in GB")
+	kiosk := flag.Bool("kiosk", false, "serve and open the browser fullscreen on the TV page (her screen)")
+	install := flag.Bool("install", false, "install a desktop launcher and icon (Linux), then exit")
 	flag.Parse()
+
+	if *install {
+		if err := installLauncher(); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 
 	if *data == "" {
 		d, err := os.UserConfigDir()
@@ -86,6 +95,10 @@ func main() {
 	mux.Handle("/", spa(sub))
 
 	addr := fmt.Sprintf(":%d", *port)
+	srv := &http.Server{Addr: addr, Handler: mux}
 	log.Printf("little-reel on http://localhost%s", addr)
-	log.Fatal(http.ListenAndServe(addr, mux))
+	if !*kiosk {
+		log.Fatal(srv.ListenAndServe())
+	}
+	runKiosk(srv, *port, *data)
 }

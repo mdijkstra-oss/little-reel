@@ -1,0 +1,150 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"syscall"
+	"time"
+)
+
+// Prefs for the dedicated kiosk Firefox profile. The important ones allow autoplay with sound (a remote's "next"
+// must start her TV without anyone touching her screen); the rest keep first-run, update and restore prompts out.
+const firefoxPrefs = `user_pref("media.autoplay.default", 0);
+user_pref("media.autoplay.blocking_policy", 0);
+user_pref("media.block-autoplay-until-in-foreground", false);
+user_pref("browser.shell.checkDefaultBrowser", false);
+user_pref("browser.startup.page", 0);
+user_pref("browser.startup.homepage_override.mstone", "ignore");
+user_pref("browser.aboutwelcome.enabled", false);
+user_pref("browser.sessionstore.resume_from_crash", false);
+user_pref("browser.tabs.warnOnClose", false);
+user_pref("browser.rights.3.shown", true);
+user_pref("app.update.auto", false);
+user_pref("app.update.enabled", false);
+user_pref("datareporting.policy.dataSubmissionEnabled", false);
+user_pref("datareporting.healthreport.uploadEnabled", false);
+user_pref("toolkit.telemetry.enabled", false);
+user_pref("toolkit.telemetry.reportingpolicy.firstRun", false);
+user_pref("dom.webnotifications.enabled", false);
+user_pref("permissions.default.desktop-notification", 2);
+user_pref("full-screen-api.warning.timeout", 0);
+user_pref("apz.overscroll.enabled", false);
+user_pref("general.smoothScroll", false);
+user_pref("browser.gesture.swipe.left", "");
+user_pref("browser.gesture.swipe.right", "");
+user_pref("extensions.pocket.enabled", false);
+`
+
+// findBrowser picks the browser for kiosk mode. LITTLE_REEL_BROWSER overrides the search.
+func findBrowser() (path, kind string, err error) {
+	if p := os.Getenv("LITTLE_REEL_BROWSER"); p != "" {
+		return p, browserKind(p), nil
+	}
+	candidates := []string{"firefox", "firefox-esr", "chromium", "chromium-browser", "google-chrome", "google-chrome-stable"}
+	if runtime.GOOS == "darwin" {
+		candidates = append(candidates,
+			"/Applications/Firefox.app/Contents/MacOS/firefox",
+			"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+			"/Applications/Chromium.app/Contents/MacOS/Chromium")
+	}
+	for _, c := range candidates {
+		if p, err := exec.LookPath(c); err == nil {
+			return p, browserKind(p), nil
+		}
+	}
+	return "", "", errors.New("no browser found (looked for Firefox, Chromium, Chrome); set LITTLE_REEL_BROWSER to its path")
+}
+
+func browserKind(path string) string {
+	if strings.Contains(strings.ToLower(filepath.Base(path)), "firefox") {
+		return "firefox"
+	}
+	return "chromium"
+}
+
+func kioskArgs(kind, profile, url string) []string {
+	if kind == "firefox" {
+		return []string{"--kiosk", "--no-remote", "--profile", profile, url}
+	}
+	return []string{
+		"--kiosk", "--user-data-dir=" + profile, "--autoplay-policy=no-user-gesture-required",
+		"--no-first-run", "--noerrdialogs", "--disable-infobars", "--disable-pinch",
+		"--overscroll-history-navigation=0", "--check-for-update-interval=31536000", url,
+	}
+}
+
+func startBrowser(bin, kind, profile, url string) (*exec.Cmd, error) {
+	if err := os.MkdirAll(profile, 0o755); err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(bin, kioskArgs(kind, profile, url)...)
+	if kind == "firefox" {
+		if err := os.WriteFile(filepath.Join(profile, "user.js"), []byte(firefoxPrefs), 0o644); err != nil {
+			return nil, err
+		}
+		cmd.Env = append(os.Environ(), "MOZ_USE_XINPUT2=1")
+	}
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	return cmd, cmd.Start()
+}
+
+func waitReady(port int, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/api/status", port))
+		if err == nil {
+			resp.Body.Close()
+			return nil
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	return fmt.Errorf("server did not come up on port %d", port)
+}
+
+// runKiosk serves and opens the browser fullscreen on her TV page (/?screen). When the browser exits, so does the app.
+func runKiosk(srv *http.Server, port int, dataDir string) {
+	errc := make(chan error, 1)
+	go func() { errc <- srv.ListenAndServe() }()
+	if err := waitReady(port, 15*time.Second); err != nil {
+		select {
+		case e := <-errc:
+			log.Fatal(e)
+		default:
+			log.Fatal(err)
+		}
+	}
+	select {
+	case e := <-errc:
+		log.Printf("could not start a server (%v); using the one already running on port %d", e, port)
+	default:
+	}
+	bin, kind, err := findBrowser()
+	if err != nil {
+		log.Fatal(err)
+	}
+	url := fmt.Sprintf("http://localhost:%d/?screen", port)
+	cmd, err := startBrowser(bin, kind, filepath.Join(dataDir, "browser"), url)
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Printf("kiosk: %s (%s) on %s", bin, kind, url)
+
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	select {
+	case <-done:
+	case <-sig:
+		cmd.Process.Kill()
+	}
+	srv.Close()
+}
