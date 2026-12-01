@@ -34,7 +34,7 @@ Status: design phase. Nothing built yet.
 A toy TV / 90s gadget feel. The TV is the whole app: no home screen, no back button, nowhere to get lost.
 
 - The app chrome is always visible, like a physical toy; the video never goes fullscreen. Video plays in a 720p frame on screen, surrounded by chunky, embossed, physical-looking controls. Bright, rounded, rainbow touches, soft tap sounds.
-- **Channel button**: a big embossed button showing the current channel's icon. Tap it and a **radial menu** fans out: a circle of the other channels' icons. Tap/drag one to switch.
+- **Channel button**: a big embossed button showing the current channel's icon. Tap it and a **radial menu** fans out: a circle of the other channels' icons. Tap one to switch. Tap only, no dragging.
 - **Next button**: huge, brightly coloured. Plays another video from the current channel.
 - **Autoplay only**: picks a random video from the current channel and keeps going. Avoid repeating the last few videos in small channels.
 - **TV static / "tuning in"** transition on every switch, with a sound. Hides the download wait and makes it part of the toy.
