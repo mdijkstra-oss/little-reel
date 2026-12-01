@@ -32,6 +32,9 @@ func TestInstallTo(t *testing.T) {
 	if !strings.Contains(string(entry), "Exec=\""+bin+"\" --kiosk") {
 		t.Fatalf("bad Exec line:\n%s", entry)
 	}
+	if !strings.Contains(string(entry), "StartupWMClass="+wmClass) {
+		t.Fatalf("launcher does not declare the window class:\n%s", entry)
+	}
 	if _, err := os.Stat(filepath.Join(home, ".local", "share", "icons", "hicolor", "scalable", "apps", "little-reel.svg")); err != nil {
 		t.Fatal("icon missing")
 	}
@@ -46,7 +49,7 @@ func TestInstallTo(t *testing.T) {
 
 func TestKioskArgs(t *testing.T) {
 	ff := strings.Join(kioskArgs("firefox", "/p", "http://x/?screen"), " ")
-	if !strings.Contains(ff, "--kiosk") || !strings.Contains(ff, "--profile /p") {
+	if !strings.Contains(ff, "--kiosk") || !strings.Contains(ff, "--profile /p") || !strings.Contains(ff, "--class "+wmClass) {
 		t.Fatalf("firefox args: %s", ff)
 	}
 	ch := strings.Join(kioskArgs("chromium", "/p", "http://x/?screen"), " ")

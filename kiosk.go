@@ -43,6 +43,10 @@ user_pref("browser.gesture.swipe.right", "");
 user_pref("extensions.pocket.enabled", false);
 `
 
+// wmClass is the window class of the kiosk browser. The launcher declares the same one (StartupWMClass), so the dock
+// shows the Little Reel icon and name for the running window instead of the browser's.
+const wmClass = "LittleReel"
+
 // findBrowser picks the browser for kiosk mode. LITTLE_REEL_BROWSER overrides the search.
 func findBrowser() (path, kind string, err error) {
 	if p := os.Getenv("LITTLE_REEL_BROWSER"); p != "" {
@@ -72,10 +76,10 @@ func browserKind(path string) string {
 
 func kioskArgs(kind, profile, url string) []string {
 	if kind == "firefox" {
-		return []string{"--kiosk", "--no-remote", "--profile", profile, url}
+		return []string{"--kiosk", "--no-remote", "--profile", profile, "--class", wmClass, "--name", wmClass, url}
 	}
 	return []string{
-		"--kiosk", "--user-data-dir=" + profile, "--autoplay-policy=no-user-gesture-required",
+		"--kiosk", "--class=" + wmClass, "--user-data-dir=" + profile, "--autoplay-policy=no-user-gesture-required",
 		"--no-first-run", "--noerrdialogs", "--disable-infobars", "--disable-pinch",
 		"--overscroll-history-navigation=0", "--check-for-update-interval=31536000", url,
 	}

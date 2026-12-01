@@ -68,7 +68,7 @@ Then add videos from your own computer: open `http://<her-laptop>:8080/admin` (h
 
 To build it yourself instead (needs **Go 1.26+** and **Node**): `make linux` writes `dist/little-reel-linux-amd64` with the web app embedded.
 
-**Kiosk details.** The launcher runs `little-reel --kiosk`: it starts the server, opens the browser fullscreen on `/?screen` using a separate browser profile (so it never touches the normal one) with autoplay enabled, and exits when the browser closes. To leave the kiosk, close the window (Alt+F4) or stop the app from another computer.
+**Kiosk details.** The launcher runs `little-reel --kiosk`: it starts the server, opens the browser fullscreen on `/?screen` using a separate browser profile (so it never touches the normal one) with autoplay enabled, and exits when the browser closes. To leave the kiosk, close the window (Alt+F4) or stop the app from another computer. The icon is the film reel from the logo. The browser window is given the window class `LittleReel`, which the launcher declares as well, so the panel or dock should show the Little Reel icon and name instead of Firefox's (this part is untested on a real desktop).
 
 **Optional hardening (not built in, not tested here):** a child will find the keyboard. The page ignores keys, but system keys (volume, brightness, Super, Ctrl+Alt+F-keys) are the desktop's. You can turn the built-in keyboard off while she watches with `xinput` (find it with `xinput list`, then `xinput disable <id>`; `enable` brings it back), or run her user in a minimal session.
 

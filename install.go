@@ -49,7 +49,8 @@ Icon=little-reel
 Terminal=false
 Categories=AudioVideo;Video;
 StartupNotify=false
-`, bin)
+StartupWMClass=%s
+`, bin, wmClass)
 
 	if err := copyExecutable(exe, bin); err != nil {
 		return err
