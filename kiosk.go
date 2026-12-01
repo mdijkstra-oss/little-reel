@@ -53,11 +53,15 @@ func findBrowser() (path, kind string, err error) {
 	if p := os.Getenv("LITTLE_REEL_BROWSER"); p != "" {
 		return p, browserKind(p), nil
 	}
-	candidates := []string{"firefox", "firefox-esr", "chromium", "chromium-browser", "google-chrome", "google-chrome-stable"}
+	candidates := []string{
+		"firefox", "firefox-esr", "brave-browser", "brave", "brave-browser-stable", "chromium", "chromium-browser",
+		"google-chrome", "google-chrome-stable", "vivaldi", "microsoft-edge", "microsoft-edge-stable",
+	}
 	if runtime.GOOS == "darwin" {
 		candidates = append(candidates,
 			"/Applications/Firefox.app/Contents/MacOS/firefox",
 			"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+			"/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
 			"/Applications/Chromium.app/Contents/MacOS/Chromium")
 	}
 	for _, c := range candidates {
@@ -65,7 +69,7 @@ func findBrowser() (path, kind string, err error) {
 			return p, browserKind(p), nil
 		}
 	}
-	return "", "", errors.New("no browser found (looked for Firefox, Chromium, Chrome); set LITTLE_REEL_BROWSER to its path")
+	return "", "", errors.New("no browser found (looked for Firefox, Brave, Chromium, Chrome, Vivaldi, Edge); set LITTLE_REEL_BROWSER to the browser's path")
 }
 
 func browserKind(path string) string {

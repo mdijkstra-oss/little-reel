@@ -57,3 +57,17 @@ func TestKioskArgs(t *testing.T) {
 		t.Fatalf("chromium args: %s", ch)
 	}
 }
+
+func TestBrowserKind(t *testing.T) {
+	for path, want := range map[string]string{
+		"/usr/bin/firefox":              "firefox",
+		"/usr/bin/brave-browser":        "chromium",
+		"/usr/bin/google-chrome-stable": "chromium",
+		"/snap/bin/chromium":            "chromium",
+		"/usr/lib/firefox/firefox":      "firefox",
+	} {
+		if got := browserKind(path); got != want {
+			t.Errorf("browserKind(%s) = %s, want %s", path, got, want)
+		}
+	}
+}
