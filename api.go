@@ -1,0 +1,229 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"sync"
+	"time"
+)
+
+type Server struct {
+	store  *Store
+	tools  *Tools
+	cache  *Cache
+	thumbs string
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(v)
+}
+
+func fail(w http.ResponseWriter, code int, err error) {
+	writeJSON(w, code, map[string]string{"error": err.Error()})
+}
+
+func chanID(r *http.Request) int64 {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	return id
+}
+
+func (s *Server) routes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/status", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, s.tools.Status())
+	})
+	mux.HandleFunc("GET /api/search", s.search)
+	mux.HandleFunc("GET /api/channels", func(w http.ResponseWriter, r *http.Request) {
+		cs, err := s.store.Channels()
+		if err != nil {
+			fail(w, 500, err)
+			return
+		}
+		writeJSON(w, 200, cs)
+	})
+	mux.HandleFunc("POST /api/channels", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Name string `json:"name"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&b); err != nil || b.Name == "" {
+			fail(w, 400, fmt.Errorf("name required"))
+			return
+		}
+		id, err := s.store.CreateChannel(b.Name)
+		if err != nil {
+			fail(w, 500, err)
+			return
+		}
+		writeJSON(w, 201, map[string]int64{"id": id})
+	})
+	mux.HandleFunc("PATCH /api/channels/{id}", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Name *string `json:"name"`
+			Icon *string `json:"icon"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+			fail(w, 400, err)
+			return
+		}
+		if err := s.store.UpdateChannel(chanID(r), b.Name, b.Icon); err != nil {
+			fail(w, 400, err)
+			return
+		}
+		w.WriteHeader(204)
+	})
+	mux.HandleFunc("DELETE /api/channels/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if err := s.store.DeleteChannel(chanID(r)); err != nil {
+			fail(w, 500, err)
+			return
+		}
+		w.WriteHeader(204)
+	})
+	mux.HandleFunc("GET /api/channels/{id}/videos", func(w http.ResponseWriter, r *http.Request) {
+		vs, err := s.store.Videos(chanID(r))
+		if err != nil {
+			fail(w, 500, err)
+			return
+		}
+		writeJSON(w, 200, vs)
+	})
+	mux.HandleFunc("POST /api/channels/{id}/videos", s.addVideos)
+	mux.HandleFunc("DELETE /api/channels/{id}/videos/{vid}", func(w http.ResponseWriter, r *http.Request) {
+		if err := s.store.RemoveVideo(chanID(r), r.PathValue("vid")); err != nil {
+			fail(w, 500, err)
+			return
+		}
+		w.WriteHeader(204)
+	})
+	mux.HandleFunc("GET /api/videos/{vid}/stream", s.stream)
+	mux.HandleFunc("POST /api/videos/{vid}/prefetch", func(w http.ResponseWriter, r *http.Request) {
+		if id := r.PathValue("vid"); idRe.MatchString(id) && s.tools.Ready() {
+			s.cache.Prefetch(id)
+		}
+		w.WriteHeader(202)
+	})
+}
+
+type searchResult struct {
+	Entry
+	Thumb string `json:"thumb"`
+}
+
+func (s *Server) search(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query().Get("q")
+	if q == "" {
+		writeJSON(w, 200, []searchResult{})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+	es, err := s.tools.Search(ctx, q)
+	if err != nil {
+		fail(w, 502, err)
+		return
+	}
+	res := make([]searchResult, len(es))
+	for i, e := range es {
+		res[i] = searchResult{e, "https://i.ytimg.com/vi/" + e.ID + "/mqdefault.jpg"}
+	}
+	writeJSON(w, 200, res)
+}
+
+func (s *Server) addVideos(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		URL string `json:"url"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&b); err != nil || b.URL == "" {
+		fail(w, 400, fmt.Errorf("url required"))
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
+	defer cancel()
+	es, err := s.tools.Resolve(ctx, b.URL)
+	if err != nil {
+		fail(w, 502, err)
+		return
+	}
+	ch := chanID(r)
+	added := 0
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 8)
+	for _, e := range es {
+		ok, err := s.store.AddVideo(ch, e)
+		if err != nil {
+			fail(w, 500, err)
+			return
+		}
+		if ok {
+			added++
+		}
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(id string) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			s.fetchThumb(id)
+		}(e.ID)
+	}
+	wg.Wait()
+	writeJSON(w, 200, map[string]int{"found": len(es), "added": added})
+}
+
+func (s *Server) fetchThumb(id string) {
+	p := filepath.Join(s.thumbs, id+".jpg")
+	if exists(p) {
+		return
+	}
+	c := http.Client{Timeout: 15 * time.Second}
+	resp, err := c.Get("https://i.ytimg.com/vi/" + id + "/mqdefault.jpg")
+	if err != nil {
+		return
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return
+	}
+	f, err := os.Create(p + ".tmp")
+	if err != nil {
+		return
+	}
+	_, err = io.Copy(f, resp.Body)
+	f.Close()
+	if err != nil {
+		os.Remove(p + ".tmp")
+		return
+	}
+	os.Rename(p+".tmp", p)
+}
+
+func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("vid")
+	if !idRe.MatchString(id) {
+		fail(w, 400, fmt.Errorf("bad id"))
+		return
+	}
+	if !s.tools.Ready() {
+		fail(w, 503, fmt.Errorf("tools are still being set up"))
+		return
+	}
+	p, err := s.cache.Get(r.Context(), id)
+	if err != nil {
+		fail(w, 502, err)
+		return
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		fail(w, 500, err)
+		return
+	}
+	defer f.Close()
+	fi, _ := f.Stat()
+	w.Header().Set("Content-Type", "video/mp4")
+	http.ServeContent(w, r, id+".mp4", fi.ModTime(), f)
+}

@@ -1,0 +1,85 @@
+package main
+
+import (
+	"embed"
+	"flag"
+	"fmt"
+	"io/fs"
+	"log"
+	"net/http"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+)
+
+//go:embed all:web/dist
+var webFS embed.FS
+
+func spa(fsys fs.FS) http.Handler {
+	files := http.FileServerFS(fsys)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+		if p == "" {
+			p = "."
+		}
+		if _, err := fs.Stat(fsys, p); err != nil {
+			r.URL.Path = "/"
+		}
+		files.ServeHTTP(w, r)
+	})
+}
+
+func main() {
+	port := flag.Int("port", 8080, "http port")
+	data := flag.String("data", "", "data dir (default: user config dir)")
+	cacheDir := flag.String("cache", "", "video cache dir (default: user cache dir)")
+	cacheGB := flag.Float64("cache-gb", 3, "video cache size cap in GB")
+	flag.Parse()
+
+	if *data == "" {
+		d, err := os.UserConfigDir()
+		if err != nil {
+			log.Fatal(err)
+		}
+		*data = filepath.Join(d, "little-reel")
+	}
+	if *cacheDir == "" {
+		d, err := os.UserCacheDir()
+		if err != nil {
+			log.Fatal(err)
+		}
+		*cacheDir = filepath.Join(d, "little-reel", "videos")
+	}
+	thumbs := filepath.Join(*data, "thumbs")
+	for _, d := range []string{*data, *cacheDir, thumbs} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			log.Fatal(err)
+		}
+	}
+
+	store, err := OpenStore(filepath.Join(*data, "little-reel.db"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	tools := &Tools{dir: filepath.Join(*data, "bin")}
+	go func() {
+		if err := tools.Setup(); err != nil {
+			log.Printf("tools setup failed: %v", err)
+		}
+	}()
+	s := &Server{store: store, tools: tools, cache: NewCache(*cacheDir, int64(*cacheGB*1e9), tools), thumbs: thumbs}
+
+	mux := http.NewServeMux()
+	s.routes(mux)
+	mux.Handle("/thumbs/", http.StripPrefix("/thumbs/", http.FileServer(http.Dir(thumbs))))
+	sub, err := fs.Sub(webFS, "web/dist")
+	if err != nil {
+		log.Fatal(err)
+	}
+	mux.Handle("/", spa(sub))
+
+	addr := fmt.Sprintf(":%d", *port)
+	log.Printf("little-reel on http://localhost%s", addr)
+	log.Fatal(http.ListenAndServe(addr, mux))
+}

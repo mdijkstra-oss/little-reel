@@ -24,7 +24,7 @@ Personal tool for one child on one laptop. Keep it as small and simple as possib
 ## Backend
 
 - REST + SQLite via a pure-Go driver (`modernc.org/sqlite`, no cgo) so the Mac can cross-compile one Linux binary.
-- **yt-dlp** (not youtube-dl, which is stale) does metadata, search and download. Recent releases may need an external JS runtime (deno) for YouTube: verify early.
+- **yt-dlp** (not youtube-dl, which is stale) does metadata, search and download. The app always uses its own downloaded copy, never the system one: Homebrew's was months old and failed. A fresh yt-dlp works without a JS runtime today (warning only, deprecated), so deno is used if present or downloaded.
 - **ffmpeg** is needed to merge 720p video+audio. On first run the app downloads yt-dlp and a static ffmpeg build into its data dir (ffmpeg via `tar`, since Go has no xz) and uses `--ffmpeg-location`. `apt install ffmpeg` is the fallback. yt-dlp self-updates.
 - **Cache**: own directory (`~/.cache/little-reel`), not `/tmp` (not cleaned while running).
   - Files named by YouTube video id; written as `.part`, renamed when complete.
@@ -77,8 +77,6 @@ Toy-TV look, base = `concepts/c`. The TV is the whole app: no home screen, no ba
 
 ## Open questions
 
-- Does yt-dlp need a JS runtime (deno) for YouTube right now? Check early.
 - H.264 playback in Firefox on her Mint install.
 - Hostname reachability: `her-laptop.local` via mDNS vs a fixed IP.
-- How Disney content lists in practice (regions, availability).
 - Icon artwork for the launcher and the channel icon set.
