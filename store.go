@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS channel_videos (
 func (s *Store) Channels() ([]Channel, error) {
 	rows, err := s.db.Query(`
 SELECT c.id, c.name,
-  COALESCE(c.icon_video, (SELECT video_id FROM channel_videos WHERE channel_id = c.id ORDER BY position LIMIT 1), ''),
+  COALESCE((SELECT video_id FROM channel_videos WHERE channel_id = c.id AND video_id = c.icon_video), (SELECT video_id FROM channel_videos WHERE channel_id = c.id ORDER BY position LIMIT 1), ''),
   (SELECT COUNT(*) FROM channel_videos WHERE channel_id = c.id)
 FROM channels c ORDER BY c.id`)
 	if err != nil {

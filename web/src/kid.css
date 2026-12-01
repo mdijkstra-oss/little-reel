@@ -122,7 +122,7 @@
 .strip .dot.add{top:8px;background:#fff8d6;color:#4a2c00}
 .strip .dot.add.on{background:#31d843;color:#06300f}
 .strip .dot.icon{top:50px;background:#ffc21a;color:#4a2c00}
-.chbtn.plus{display:flex;align-items:center;justify-content:center;font:700 120px/1 system-ui,sans-serif;color:#13595a;background:radial-gradient(circle at 35% 25%,#fff 0,#fff3d6 10%,#f5e7c8 60%,#d9c291)}
+.chbtn.plus,.chbtn.q{display:flex;align-items:center;justify-content:center;font:700 120px/1 system-ui,sans-serif;color:#13595a;background:radial-gradient(circle at 35% 25%,#fff 0,#fff3d6 10%,#f5e7c8 60%,#d9c291)}
 #stage{transition:transform .4s cubic-bezier(.2,.8,.2,1)}
 .editbar{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:50;display:flex;align-items:center;gap:14px;width:min(560px,90vw)}
 .editbar .nm{flex:1.1;min-width:0;border:0;outline:none;padding:11px 22px;border-radius:26px;background:#fff8d6;color:#4a2c00;font:700 20px/1.25 system-ui,sans-serif;text-align:center;box-shadow:0 5px 0 #c77d00,0 10px 16px rgba(0,0,0,.35)}
@@ -170,3 +170,4 @@
 .popout video{width:100%;display:block;border-radius:10px;background:#000;aspect-ratio:16/9}
 .popout .ptitle{color:#fff8d6;font:600 13px system-ui,sans-serif;padding:2px 34px 8px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .popout .pclose{position:absolute;top:6px;right:8px;width:26px;height:26px;border:0;border-radius:50%;background:#d8381f;color:#fff;font:700 14px system-ui,sans-serif;cursor:pointer}
+.chbtn.q{font-size:104px}

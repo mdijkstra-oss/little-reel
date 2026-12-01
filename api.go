@@ -357,7 +357,9 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 			}
 			defer f.Close()
 			fi, _ := f.Stat()
-			s.cache.touch(p)
+			if !preview || p != s.cache.Path(id) { // a preview borrowing the TV's file must not refresh its LRU age
+				s.cache.touch(p)
+			}
 			w.Header().Set("Content-Type", "video/mp4")
 			http.ServeContent(w, r, id+".mp4", fi.ModTime(), f)
 			return

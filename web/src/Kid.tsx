@@ -423,6 +423,11 @@ export default function Kid() {
   }
 
   const createPlaylist = () => {
+    if (isDraft) {
+      setOpen(false)
+      setFocusName(true)
+      return
+    }
     leaveCurrent()
     const used = all.map((c) => /^New playlist (\d+)$/.exec(c.name)).filter((m) => m).map((m) => +m![1])
     setOpen(false)
@@ -622,6 +627,8 @@ export default function Kid() {
 
   const iconOf = (c?: Channel) => (c && c.icon ? '/thumbs/' + c.icon + '.jpg' : '')
   const ringList = admin && open ? channels : others
+  // An empty playlist has no icon yet: the button shows a ? until its first video arrives.
+  const emptyCur = admin && (isDraft || (editing !== null && playlist.length === 0))
   const stageT = admin
     ? 'translate(-50%, calc(-50% + 40px)) scale(' + scale * 0.9 + ')'
     : 'translate(-50%,-50%) scale(' + scale + ')'
@@ -879,11 +886,11 @@ export default function Kid() {
               })}
             </div>
             <button
-              className={'chbtn' + (admin && open ? ' plus' : '')}
-              style={admin && open ? undefined : tint(curCh?.id ?? 0)}
+              className={'chbtn' + (admin && open ? ' plus' : emptyCur ? ' q' : '')}
+              style={admin && (open || emptyCur) ? undefined : tint(curCh?.id ?? 0)}
               onClick={admin && open ? createPlaylist : toggleMenu}
             >
-              {admin && open ? '+' : iconOf(curCh) && <img src={iconOf(curCh)} alt="" />}
+              {admin && open ? '+' : emptyCur ? '?' : iconOf(curCh) && <img src={iconOf(curCh)} alt="" />}
             </button>
             <div className="grille">
               <Logo spinning={loading} />

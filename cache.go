@@ -24,26 +24,45 @@ type job struct {
 	watchers int
 }
 
-// Cache holds finished videos as <id>.mp4 (720p, for the TV) and <id>.480.mp4 (small previews),
-// evicting the least recently played beyond max bytes.
+// Cache holds finished 720p videos as <id>.mp4 for the TV, evicting the least recently played beyond max bytes.
+// Admin previews (480p) live apart in previews/: a small pool that is discarded after a short while and at every
+// start, and never counts as "this video is cached" for the TV.
 type Cache struct {
-	dir, tmp string
-	max      int64
-	tools    *Tools
-	mu       sync.Mutex
-	jobs     map[string]*job
+	dir, tmp, previews string
+	max                int64
+	tools              *Tools
+	mu                 sync.Mutex
+	jobs               map[string]*job
 }
+
+const (
+	previewTTL = 30 * time.Minute
+	previewMax = 400 << 20
+)
 
 func NewCache(dir string, max int64, tools *Tools) *Cache {
 	tmp := filepath.Join(dir, "tmp")
+	previews := filepath.Join(dir, "previews")
 	os.RemoveAll(tmp)
+	os.RemoveAll(previews)
 	os.MkdirAll(tmp, 0o755)
-	return &Cache{dir: dir, tmp: tmp, max: max, tools: tools, jobs: map[string]*job{}}
+	os.MkdirAll(previews, 0o755)
+	old, _ := filepath.Glob(filepath.Join(dir, "*.480.mp4")) // previews used to share the main pool
+	for _, p := range old {
+		os.Remove(p)
+	}
+	c := &Cache{dir: dir, tmp: tmp, previews: previews, max: max, tools: tools, jobs: map[string]*job{}}
+	go func() {
+		for range time.Tick(10 * time.Minute) {
+			c.evictPreviews("")
+		}
+	}()
+	return c
 }
 
 // Path is the 720p file for the TV; Preview is the small one used by the admin popout.
 func (c *Cache) Path(id string) string    { return filepath.Join(c.dir, id+".mp4") }
-func (c *Cache) Preview(id string) string { return filepath.Join(c.dir, id+".480.mp4") }
+func (c *Cache) Preview(id string) string { return filepath.Join(c.previews, id+".mp4") }
 
 const previewHeight = 480
 
@@ -64,7 +83,7 @@ func (c *Cache) start(id string, preview, prefetch bool) *job {
 	}
 	final, height, name := c.Path(id), 720, id+".mp4"
 	if preview {
-		final, height, name = c.Preview(id), previewHeight, id+".480.mp4"
+		final, height, name = c.Preview(id), previewHeight, id+".480.mp4" // name is only the temp file
 	}
 	if exists(final) {
 		return nil
@@ -91,10 +110,12 @@ func (c *Cache) run(ctx context.Context, j *job, key string, height int, preview
 	c.mu.Unlock()
 	close(j.done)
 	if err == nil {
-		if !preview {
+		if preview {
+			c.evictPreviews(j.final)
+		} else {
 			c.Crop(j.id)
+			c.evict(j.final)
 		}
-		c.evict(j.final)
 	}
 }
 
@@ -158,6 +179,39 @@ func (c *Cache) evict(keep string) {
 		if os.Remove(x.path) == nil {
 			total -= x.size
 			os.Remove(strings.TrimSuffix(x.path, ".mp4") + ".crop")
+		}
+	}
+}
+
+// evictPreviews drops previews older than previewTTL, then the oldest ones beyond previewMax.
+func (c *Cache) evictPreviews(keep string) {
+	files, _ := filepath.Glob(filepath.Join(c.previews, "*.mp4"))
+	type f struct {
+		path string
+		mod  time.Time
+		size int64
+	}
+	var left []f
+	var total int64
+	for _, p := range files {
+		fi, err := os.Stat(p)
+		if err != nil {
+			continue
+		}
+		if p != keep && time.Since(fi.ModTime()) > previewTTL {
+			os.Remove(p)
+			continue
+		}
+		left = append(left, f{p, fi.ModTime(), fi.Size()})
+		total += fi.Size()
+	}
+	sort.Slice(left, func(i, j int) bool { return left[i].mod.Before(left[j].mod) })
+	for _, x := range left {
+		if total <= previewMax {
+			break
+		}
+		if x.path != keep && os.Remove(x.path) == nil {
+			total -= x.size
 		}
 	}
 }
