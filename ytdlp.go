@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -40,10 +41,12 @@ var (
 	channelRe = regexp.MustCompile(`youtube\.com/(@[^/?]+|channel/[^/?]+|c/[^/?]+|user/[^/?]+)/?$`)
 )
 
-const (
-	videoFmt = "bv*[height<=720][vcodec^=avc1]/bv*[height<=720]"
-	audioFmt = "ba[ext=m4a]/ba"
-)
+const audioFmt = "ba[ext=m4a]/ba"
+
+func videoFmt(height int) string {
+	h := strconv.Itoa(height)
+	return "bv*[height<=" + h + "][vcodec^=avc1]/bv*[height<=" + h + "]"
+}
 
 func ytURL(id string) string { return "https://www.youtube.com/watch?v=" + id }
 
@@ -113,7 +116,7 @@ func (t *Tools) Resolve(ctx context.Context, target string) ([]Entry, error) {
 
 // Stream pulls video and audio through yt-dlp into pipes and remuxes them with ffmpeg into a
 // fragmented mp4 at out. The file is playable while it is still being written.
-func (t *Tools) Stream(ctx context.Context, id, out string) error {
+func (t *Tools) Stream(ctx context.Context, id, out string, height int) error {
 	if !idRe.MatchString(id) {
 		return errors.New("bad video id")
 	}
@@ -146,7 +149,7 @@ func (t *Tools) Stream(ctx context.Context, id, out string) error {
 	ff.ExtraFiles = []*os.File{vr, ar}
 	ff.Stderr = w
 
-	cmds := []*exec.Cmd{ytdlp(videoFmt, vw), ytdlp(audioFmt, aw), ff}
+	cmds := []*exec.Cmd{ytdlp(videoFmt(height), vw), ytdlp(audioFmt, aw), ff}
 	for _, c := range cmds {
 		if err := c.Start(); err != nil {
 			cancel()

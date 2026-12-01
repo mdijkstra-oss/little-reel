@@ -84,6 +84,18 @@ func (s *Server) routes(mux *http.ServeMux) {
 		w.WriteHeader(204)
 	})
 	mux.HandleFunc("DELETE /api/channels/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("ifEmpty") == "1" {
+			n, err := s.store.DeleteChannelIfEmpty(chanID(r))
+			if err != nil {
+				fail(w, 500, err)
+				return
+			}
+			if n > 0 {
+				s.hub.ChannelGone(chanID(r))
+			}
+			w.WriteHeader(204)
+			return
+		}
 		if err := s.store.DeleteChannel(chanID(r)); err != nil {
 			fail(w, 500, err)
 			return
@@ -330,8 +342,14 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		fail(w, 503, fmt.Errorf("tools are still being set up"))
 		return
 	}
+	preview := r.URL.Query().Get("q") == "480"
 	for {
-		if p := s.cache.Path(id); exists(p) {
+		// A preview is happy with the full-quality file if that is already cached.
+		p := s.cache.Path(id)
+		if preview && !exists(p) {
+			p = s.cache.Preview(id)
+		}
+		if exists(p) {
 			f, err := os.Open(p)
 			if err != nil {
 				fail(w, 500, err)
@@ -339,12 +357,12 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 			}
 			defer f.Close()
 			fi, _ := f.Stat()
-			s.cache.touch(id)
+			s.cache.touch(p)
 			w.Header().Set("Content-Type", "video/mp4")
 			http.ServeContent(w, r, id+".mp4", fi.ModTime(), f)
 			return
 		}
-		j := s.cache.start(id, false)
+		j := s.cache.start(id, preview, false)
 		if j == nil {
 			continue
 		}
@@ -371,8 +389,8 @@ func (s *Server) tail(w http.ResponseWriter, r *http.Request, j *job) {
 				fail(w, 502, j.err)
 				return
 			}
-			if exists(s.cache.Path(j.id)) {
-				http.Redirect(w, r, r.URL.Path, http.StatusTemporaryRedirect)
+			if exists(j.final) {
+				http.Redirect(w, r, r.URL.RequestURI(), http.StatusTemporaryRedirect)
 				return
 			}
 			fail(w, 502, fmt.Errorf("download produced nothing"))

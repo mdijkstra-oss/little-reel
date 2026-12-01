@@ -14,6 +14,7 @@ import (
 // and can already be played from there.
 type job struct {
 	id       string
+	final    string
 	live     string
 	done     chan struct{}
 	err      error
@@ -23,7 +24,8 @@ type job struct {
 	watchers int
 }
 
-// Cache holds finished videos as <id>.mp4, evicting the least recently played beyond max bytes.
+// Cache holds finished videos as <id>.mp4 (720p, for the TV) and <id>.480.mp4 (small previews),
+// evicting the least recently played beyond max bytes.
 type Cache struct {
 	dir, tmp string
 	max      int64
@@ -39,52 +41,70 @@ func NewCache(dir string, max int64, tools *Tools) *Cache {
 	return &Cache{dir: dir, tmp: tmp, max: max, tools: tools, jobs: map[string]*job{}}
 }
 
-func (c *Cache) Path(id string) string { return filepath.Join(c.dir, id+".mp4") }
+// Path is the 720p file for the TV; Preview is the small one used by the admin popout.
+func (c *Cache) Path(id string) string    { return filepath.Join(c.dir, id+".mp4") }
+func (c *Cache) Preview(id string) string { return filepath.Join(c.dir, id+".480.mp4") }
 
-// start returns the running job for id, starting one if needed. It returns nil when the finished file already exists.
-func (c *Cache) start(id string, prefetch bool) *job {
+const previewHeight = 480
+
+func jobKey(id string, preview bool) string {
+	if preview {
+		return id + "/480"
+	}
+	return id + "/"
+}
+
+// start returns the running job, starting one if needed. It returns nil when the finished file already exists.
+func (c *Cache) start(id string, preview, prefetch bool) *job {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if j, ok := c.jobs[id]; ok {
+	key := jobKey(id, preview)
+	if j, ok := c.jobs[key]; ok {
 		return j
 	}
-	if exists(c.Path(id)) {
+	final, height, name := c.Path(id), 720, id+".mp4"
+	if preview {
+		final, height, name = c.Preview(id), previewHeight, id+".480.mp4"
+	}
+	if exists(final) {
 		return nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	j := &job{id: id, live: filepath.Join(c.tmp, id+".mp4"), done: make(chan struct{}), cancel: cancel, prefetch: prefetch}
-	c.jobs[id] = j
-	go c.run(ctx, j)
+	j := &job{id: id, final: final, live: filepath.Join(c.tmp, name), done: make(chan struct{}), cancel: cancel, prefetch: prefetch}
+	c.jobs[key] = j
+	go c.run(ctx, j, key, height, preview)
 	return j
 }
 
-func (c *Cache) run(ctx context.Context, j *job) {
+func (c *Cache) run(ctx context.Context, j *job, key string, height int, preview bool) {
 	os.Remove(j.live)
-	err := c.tools.Stream(ctx, j.id, j.live)
+	err := c.tools.Stream(ctx, j.id, j.live, height)
 	if err == nil {
-		err = os.Rename(j.live, c.Path(j.id))
+		err = os.Rename(j.live, j.final)
 	}
 	if err != nil {
 		os.Remove(j.live)
 	}
 	j.err = err
 	c.mu.Lock()
-	delete(c.jobs, j.id)
+	delete(c.jobs, key)
 	c.mu.Unlock()
 	close(j.done)
 	if err == nil {
-		c.Crop(j.id)
-		c.evict(j.id)
+		if !preview {
+			c.Crop(j.id)
+		}
+		c.evict(j.final)
 	}
 }
 
 func (c *Cache) running(id string) *job {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.jobs[id]
+	return c.jobs[jobKey(id, false)]
 }
 
-func (c *Cache) Prefetch(id string) { c.start(id, true) }
+func (c *Cache) Prefetch(id string) { c.start(id, false, true) }
 
 func (j *job) attach() {
 	j.mu.Lock()
@@ -107,9 +127,9 @@ func (j *job) detach() {
 	}
 }
 
-func (c *Cache) touch(id string) {
+func (c *Cache) touch(path string) {
 	now := time.Now()
-	os.Chtimes(c.Path(id), now, now)
+	os.Chtimes(path, now, now)
 }
 
 func (c *Cache) evict(keep string) {
@@ -132,7 +152,7 @@ func (c *Cache) evict(keep string) {
 		if total <= c.max {
 			break
 		}
-		if x.path == c.Path(keep) {
+		if x.path == keep {
 			continue
 		}
 		if os.Remove(x.path) == nil {

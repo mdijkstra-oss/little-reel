@@ -88,6 +88,24 @@ func (s *Store) DeleteChannel(id int64) error {
 	return err
 }
 
+// DeleteEmptyChannels discards playlists with no videos; they only exist while being edited.
+func (s *Store) DeleteEmptyChannels() (int64, error) {
+	r, err := s.db.Exec("DELETE FROM channels WHERE id NOT IN (SELECT channel_id FROM channel_videos)")
+	if err != nil {
+		return 0, err
+	}
+	return r.RowsAffected()
+}
+
+// DeleteChannelIfEmpty removes the playlist only when it has no videos (a safe way to discard an abandoned one).
+func (s *Store) DeleteChannelIfEmpty(id int64) (int64, error) {
+	r, err := s.db.Exec("DELETE FROM channels WHERE id = ? AND id NOT IN (SELECT channel_id FROM channel_videos)", id)
+	if err != nil {
+		return 0, err
+	}
+	return r.RowsAffected()
+}
+
 func (s *Store) Videos(channel int64) ([]Entry, error) {
 	rows, err := s.db.Query(`
 SELECT v.id, v.title, v.channel, v.duration FROM channel_videos cv JOIN videos v ON v.id = cv.video_id

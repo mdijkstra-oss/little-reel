@@ -158,6 +158,8 @@ export default function Kid() {
   const [ins, setIns] = useState<{ at: number; x: number } | null>(null)
   const [pop, setPop] = useState<Video | null>(null)
   const [flip, setFlip] = useState(false)
+  const [isDraft, setIsDraft] = useState(false)
+  const creating = useRef<Promise<number> | null>(null)
 
   const tuneStart = useRef(0)
   const errors = useRef(0)
@@ -228,17 +230,19 @@ export default function Kid() {
   useEffect(() => {
     setFlip(false)
     if (!admin) {
+      leaveCurrent()
       setEditing(null)
+      setIsDraft(false)
       setPop(null)
     }
   }, [admin])
 
   // Edit mode opens on the playlist the TV is on, or the first one.
   useEffect(() => {
-    if (!admin || editing !== null || !loaded) return
+    if (!admin || editing !== null || isDraft || !loaded) return
     const first = all.find((c) => c.id === st.channel) ?? all[0]
     if (first) selectPlaylist(first.id, first.name)
-  }, [admin, loaded, all, st.channel, editing])
+  }, [admin, loaded, all, st.channel, editing, isDraft])
 
   useEffect(() => {
     if (focusName && nameRef.current) {
@@ -398,9 +402,17 @@ export default function Kid() {
   }
 
   // ---- admin: playlists ----
+  // A playlist with no videos is discarded: a new one is only a draft until its first video is added,
+  // and one that was emptied is deleted (by the server, only if still empty) when you leave it.
+  const leaveCurrent = () => {
+    if (editing !== null) api('DELETE', '/api/channels/' + editing + '?ifEmpty=1').catch(() => {}).then(loadChannels)
+  }
+
   const selectPlaylist = async (id: number, name?: string) => {
+    if (id !== editing) leaveCurrent()
     setOpen(false)
     setPop(null)
+    setIsDraft(false)
     setEditing(id)
     setResults([])
     setQ('')
@@ -410,16 +422,40 @@ export default function Kid() {
     setPlaylist(await api<Video[]>('GET', '/api/channels/' + id + '/videos').catch(() => []))
   }
 
-  const createPlaylist = async () => {
+  const createPlaylist = () => {
+    leaveCurrent()
     const used = all.map((c) => /^New playlist (\d+)$/.exec(c.name)).filter((m) => m).map((m) => +m![1])
-    const name = 'New playlist ' + (used.length ? Math.max(...used) + 1 : 1)
-    const { id } = await api<{ id: number }>('POST', '/api/channels', { name })
-    await loadChannels()
-    await selectPlaylist(id, name)
+    setOpen(false)
+    setPop(null)
+    setEditing(null)
+    setIsDraft(true)
+    setPlaylist([])
+    setResults([])
+    setQ('')
+    setFromUrl(false)
+    setSearchErr('')
+    setNameDraft('New playlist ' + (used.length ? Math.max(...used) + 1 : 1))
     setFocusName(true)
   }
 
+  // The draft becomes a real playlist when its first video is added.
+  const ensureChannel = (): Promise<number> => {
+    if (editing !== null) return Promise.resolve(editing)
+    if (!creating.current) {
+      creating.current = api<{ id: number }>('POST', '/api/channels', { name: nameDraft.trim() || 'New playlist' })
+        .then(async ({ id }) => {
+          setEditing(id)
+          setIsDraft(false)
+          await loadChannels()
+          return id
+        })
+        .finally(() => { creating.current = null })
+    }
+    return creating.current
+  }
+
   const commitName = async () => {
+    if (isDraft) return
     const c = all.find((x) => x.id === editing)
     const n = nameDraft.trim()
     if (!c) return
@@ -432,6 +468,13 @@ export default function Kid() {
   }
 
   const deleteEditing = async () => {
+    if (isDraft) {
+      setIsDraft(false)
+      setNameDraft('')
+      setPlaylist([])
+      setResults([])
+      return
+    }
     const c = all.find((x) => x.id === editing)
     if (!c || !confirm('Delete "' + c.name + '"? The videos can be added again later.')) return
     await api('DELETE', '/api/channels/' + c.id)
@@ -440,18 +483,19 @@ export default function Kid() {
     setEditing(null)
   }
 
-  const putOrder = (vs: Video[]) =>
-    api('PUT', '/api/channels/' + editing + '/order', { ids: vs.map((v) => v.id) })
+  const putOrder = (ch: number, vs: Video[]) =>
+    api('PUT', '/api/channels/' + ch + '/order', { ids: vs.map((v) => v.id) })
 
   const addToPlaylist = async (v: Video, at?: number) => {
-    if (editing === null || inPlaylist.has(v.id)) return
+    if (inPlaylist.has(v.id)) return
     const before = playlist
     const next = [...playlist]
     next.splice(at ?? next.length, 0, v)
     setPlaylist(next)
     try {
-      await api('POST', '/api/channels/' + editing + '/videos', { videos: [{ id: v.id, title: v.title, channel: v.channel, duration: v.duration }] })
-      if (at !== undefined && at < next.length - 1) await putOrder(next)
+      const ch = await ensureChannel()
+      await api('POST', '/api/channels/' + ch + '/videos', { videos: [{ id: v.id, title: v.title, channel: v.channel, duration: v.duration }] })
+      if (at !== undefined && at < next.length - 1) await putOrder(ch, next)
       loadChannels()
     } catch (e) {
       setPlaylist(before)
@@ -473,16 +517,18 @@ export default function Kid() {
   }
 
   const moveInPlaylist = (id: string, at: number) => {
+    if (editing === null) return
     const from = playlist.findIndex((v) => v.id === id)
     if (from < 0) return
     const next = [...playlist]
     const [m] = next.splice(from, 1)
     next.splice(at > from ? at - 1 : at, 0, m)
     setPlaylist(next)
-    putOrder(next).catch((e) => setSearchErr((e as Error).message))
+    putOrder(editing, next).catch((e) => setSearchErr((e as Error).message))
   }
 
   const setIcon = async (v: Video) => {
+    if (editing === null) return
     await api('PATCH', '/api/channels/' + editing, { icon: v.id })
     loadChannels()
   }
@@ -503,12 +549,12 @@ export default function Kid() {
   }
 
   const addAll = async () => {
-    if (editing === null) return
     const fresh = results.filter((r) => !inPlaylist.has(r.id))
     if (!fresh.length) return
     setSearching(true)
     try {
-      await api('POST', '/api/channels/' + editing + '/videos', { videos: fresh.map((r) => ({ id: r.id, title: r.title, channel: r.channel, duration: r.duration })) })
+      const ch = await ensureChannel()
+      await api('POST', '/api/channels/' + ch + '/videos', { videos: fresh.map((r) => ({ id: r.id, title: r.title, channel: r.channel, duration: r.duration })) })
       setPlaylist((p) => [...p, ...fresh])
       loadChannels()
     } catch (e) {
@@ -622,7 +668,7 @@ export default function Kid() {
         ))}
       </div>
 
-      {admin && editing !== null && (
+      {admin && (editing !== null || isDraft) && (
         <div className="editbar">
           <input
             ref={nameRef}
@@ -643,7 +689,7 @@ export default function Kid() {
         <div className="popout">
           <div className="ptitle" title={pop.title}>{pop.title}</div>
           <button className="pclose" title="Close" onClick={() => setPop(null)}>✕</button>
-          <video key={pop.id} src={'/api/videos/' + pop.id + '/stream'} controls autoPlay playsInline />
+          <video key={pop.id} src={'/api/videos/' + pop.id + '/stream?q=480'} controls autoPlay playsInline />
         </div>
       )}
 
@@ -708,7 +754,7 @@ export default function Kid() {
                 </div>
               )}
 
-              {admin && editing !== null && (
+              {admin && (editing !== null || isDraft) && (
                 <>
                   <div className={'cap' + (hint.on ? ' dim' : '')} style={{ top: E.topY - 24 }}>{results.length ? 'Search results' : 'Search below to find videos to add'}</div>
                   <div className="strip e" style={{ top: E.topY }} onDragOver={onTopOver} onDrop={onTopDrop}>
@@ -778,7 +824,7 @@ export default function Kid() {
                   )}
                 </div>
               )}
-              {admin && loaded && editing === null && (
+              {admin && loaded && editing === null && !isDraft && (
                 <div className="power paused"><span>Open the circle menu and press + to make a playlist</span></div>
               )}
             </div>

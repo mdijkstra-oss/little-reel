@@ -62,6 +62,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if n, err := store.DeleteEmptyChannels(); err == nil && n > 0 {
+		log.Printf("discarded %d empty playlist(s)", n)
+	}
 	tools := &Tools{dir: filepath.Join(*data, "bin")}
 	go func() {
 		if err := tools.Setup(); err != nil {
