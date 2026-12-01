@@ -74,6 +74,8 @@ export default function Kid() {
   const [zoomFrom, setZoomFrom] = useState<{ x: number; y: number } | null>(null)
   const [pressing, setPressing] = useState(false)
   const [paused, setPaused] = useState(false)
+  const [hint, setHint] = useState({ text: '', on: false })
+  const [browseCur, setBrowseCur] = useState<Video | null>(null)
   const scrollX = useRef(0)
   const scrollTimer = useRef(0)
   const idleTimer = useRef(0)
@@ -221,6 +223,8 @@ export default function Kid() {
     const vs = await videosOf(cur)
     const i = vs.findIndex((v) => v.id === vid)
     setBrowseVids(i < 0 ? vs : [...vs.slice(i + 1), ...vs.slice(0, i)])
+    setBrowseCur(i < 0 ? null : vs[i])
+    setHint({ text: '', on: false })
     scrollX.current = 0
     setBrowse(true)
     armIdle()
@@ -390,15 +394,27 @@ export default function Kid() {
                   onPointerDown={armIdle}
                   onClick={(e) => e.target === e.currentTarget && closeBrowse()}
                 >
-                  <button className="card current" onClick={closeBrowse} />
+                  <button
+                    className="card current"
+                    onClick={closeBrowse}
+                    onPointerEnter={(e) => e.pointerType === 'mouse' && browseCur && setHint({ text: browseCur.title, on: true })}
+                    onPointerLeave={() => setHint((h) => ({ ...h, on: false }))}
+                  />
                   {browseVids.map((v) => (
-                    <button key={v.id} className="card" onClick={(e) => pickCard(v.id, e.currentTarget)}>
+                    <button
+                      key={v.id}
+                      className="card"
+                      onClick={(e) => pickCard(v.id, e.currentTarget)}
+                      onPointerEnter={(e) => e.pointerType === 'mouse' && setHint({ text: v.title, on: true })}
+                      onPointerLeave={() => setHint((h) => ({ ...h, on: false }))}
+                    >
                       <img src={`/thumbs/${v.id}.jpg`} alt="" loading="lazy" decoding="async" />
                     </button>
                   ))}
                   <div className="endpad" />
                 </div>
               )}
+              {browse && <div className={'hint' + (hint.on ? ' on' : '')}>{hint.text}</div>}
               {(!on || paused) && (
                 <div className={'power' + (on ? ' paused' : '')}>
                   {!loaded ? null : channels.length || on ? (
@@ -415,7 +431,22 @@ export default function Kid() {
 
           <button className="btn back" onClick={() => { closeBrowse(); back() }}><Arrows fill="#f1fffd" stroke="#0c6b6b" /></button>
           <button className="btn next" onClick={() => { closeBrowse(); next() }}><Arrows fill="#fff8d6" stroke="#9a5d00" /></button>
-          <div className="grille" />
+          <div
+            className="vol"
+            ref={volRef}
+            onPointerDown={(e) => {
+                drag.current = true
+                setFromX(e)
+                try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* synthetic pointer */ }
+              }}
+            onPointerMove={(e) => drag.current && setFromX(e)}
+            onPointerUp={() => (drag.current = false)}
+            onPointerCancel={() => (drag.current = false)}
+          >
+            {COLS.map((c, i) => (
+              <div key={i} className={'seg' + (i <= level ? ' on' : '')} style={{ '--col': c, height: 32 + i * (68 / 6) + '%' } as React.CSSProperties} />
+            ))}
+          </div>
           <div id="veil" onClick={() => setOpen(false)} />
 
           <div className="panel">
@@ -438,18 +469,7 @@ export default function Kid() {
             <button className="chbtn" style={curCh ? tint(curCh.id) : undefined} onClick={toggleMenu}>
               {curCh && <img src={`/thumbs/${curCh.icon}.jpg`} alt="" />}
             </button>
-            <div
-              className="vol"
-              ref={volRef}
-              onPointerDown={(e) => { drag.current = true; e.currentTarget.setPointerCapture(e.pointerId); setFromX(e) }}
-              onPointerMove={(e) => drag.current && setFromX(e)}
-              onPointerUp={() => (drag.current = false)}
-              onPointerCancel={() => (drag.current = false)}
-            >
-              {COLS.map((c, i) => (
-                <div key={i} className={'seg' + (i <= level ? ' on' : '')} style={{ '--col': c, height: 32 + i * (68 / 6) + '%' } as React.CSSProperties} />
-              ))}
-            </div>
+            <div className="grille" />
           </div>
         </div>
       </div>
