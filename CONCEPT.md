@@ -23,7 +23,7 @@ Status: design phase. Nothing built yet.
 ## Playback
 
 - **Download on tap**, never before. yt-dlp (+ ffmpeg) fetches into a temp cache, then a plain `<video>` plays the local file.
-- Modest format (about 480p mp4, audio+video combined) for a short wait.
+- Format: `height<=720`, combined mp4 (H.264) where possible. If H.264 is missing in Firefox on her machine, fall back to VP9/webm; test on the real laptop.
 - Cache is size-capped; oldest files evicted.
 - No ads, no end-screen recs, no way out to YouTube.
 - Downloading technically goes against YouTube's ToS; accepted for personal local use.
@@ -33,7 +33,7 @@ Status: design phase. Nothing built yet.
 
 A toy TV / 90s gadget feel. The TV is the whole app: no home screen, no back button, nowhere to get lost.
 
-- Video plays in a frame on screen (not fullscreen), surrounded by chunky, embossed, physical-looking controls. Bright, rounded, rainbow touches, soft tap sounds.
+- The app chrome is always visible, like a physical toy; the video never goes fullscreen. Video plays in a 720p frame on screen, surrounded by chunky, embossed, physical-looking controls. Bright, rounded, rainbow touches, soft tap sounds.
 - **Channel button**: a big embossed button showing the current channel's icon. Tap it and a **radial menu** fans out: a circle of the other channels' icons. Tap/drag one to switch.
 - **Next button**: huge, brightly coloured. Plays another video from the current channel.
 - **Autoplay only**: picks a random video from the current channel and keeps going. Avoid repeating the last few videos in small channels.
@@ -58,13 +58,13 @@ No web dashboard. The admin surface is an HTTP API in the Go server, driven by a
 ## Architecture
 
 - **Go**: single binary. Embeds the built React kid UI (`go:embed`), SQLite for state, shells out to yt-dlp/ffmpeg, serves the API and cached video files.
-- **React**: kid UI only, rendered in Chromium. (Native Go UI toolkits rejected: worse at animation, touch, and video.)
+- **React**: kid UI only, rendered in the system browser. Native Go UI toolkits rejected (worse at animation, touch, video). Electron rejected (heavy, redundant). Wails/Tauri rejected: they use WebKitGTK on Linux, whose video codec support and performance are the weak spot.
 - **Extension**: parent-side admin.
-- **Kiosk**: Chromium `--kiosk` pointed at localhost.
+- **Kiosk**: the system browser in kiosk mode (Firefox `--kiosk`, preinstalled on Mint, or Chromium) pointed at localhost. No wrapper app.
 
 ## Kiosk setup (Linux Mint, X11)
 
-- Separate user for her, LightDM autologin into a custom minimal session (`.desktop` in `/usr/share/xsessions`) that starts the Go binary then `chromium --kiosk http://localhost:PORT`.
+- Separate user for her, LightDM autologin into a custom minimal session (`.desktop` in `/usr/share/xsessions`) that starts the Go binary then the browser in kiosk mode on `http://localhost:PORT`.
 - No Cinnamon in that session, so no volume/media-key handlers, panel, or Super key.
 - Disable the built-in keyboard in that session (`xinput disable <id>`, persisted via udev/systemd) so she can't jam it. Touchscreen stays on.
 - Parent's own account keeps normal Cinnamon. Admin happens from the parent's machine over the LAN via the extension.
@@ -80,7 +80,7 @@ No web dashboard. The admin surface is an HTTP API in the Go server, driven by a
 
 ## Open questions
 
-- Distro/desktop confirmation (Mint + Cinnamon/X11?).
+- Confirm Cinnamon/X11 on her Mint (`echo $XDG_SESSION_TYPE`). Touch already works on the laptop.
 - Whether a pasted playlist/channel URL should bulk-add, or per-video adds only.
 - Uploader avatars as icons: worth the extra fetch?
 - Visual direction: mascot, palette, sounds, TV frame style.
