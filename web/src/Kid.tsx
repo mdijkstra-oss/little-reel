@@ -49,42 +49,59 @@ function Preview({ id, loading }: { id: string; loading: boolean }) {
   )
 }
 
-const star = (cx: number, cy: number, r: number) =>
-  Array.from({ length: 10 }, (_, i) => {
-    const a = (i * Math.PI) / 5 - Math.PI / 2
-    const rr = i % 2 ? r * 0.42 : r
-    return `${(cx + Math.cos(a) * rr).toFixed(1)},${(cy + Math.sin(a) * rr).toFixed(1)}`
-  }).join(' ')
+// Die-struck gold wings pin (airline-wings style): feathered wings, film reel jewel, enamel banner with raised lettering.
+const FEATHERS = [
+  { y: 124, L: 50, a: 20, w: 21 },
+  { y: 112, L: 64, a: 12, w: 21 },
+  { y: 100, L: 77, a: 5, w: 21 },
+  { y: 88, L: 87, a: -2, w: 21 },
+  { y: 76, L: 94, a: -9, w: 21 },
+  { y: 64, L: 98, a: -16, w: 21 },
+]
 
-// The lettering is the shape: chunky cream letters, dark outline, gold drop edge; a film reel above.
-function Mark() {
-  const word = (y: number, size: number, len: number, text: string, dy: number, fill: string, stroke: string, sw: number) => (
-    <text x="110" y={y + dy} fontSize={size} textAnchor="middle" textLength={len} lengthAdjust="spacingAndGlyphs"
-      fill={fill} stroke={stroke} strokeWidth={sw} strokeLinejoin="round" paintOrder="stroke" className="word">
-      {text}
-    </text>
-  )
+function Wing({ mirror }: { mirror?: boolean }) {
   return (
-    <svg className="mark" viewBox="0 0 220 262" aria-hidden>
-      <g>
-        <circle cx="110" cy="50" r="46" fill="#4a1810" />
-        <circle cx="110" cy="50" r="42" fill="#13595a" />
-        <circle cx="110" cy="50" r="42" fill="none" stroke="#2fc7c0" strokeWidth="3" />
-        {Array.from({ length: 6 }, (_, i) => {
-          const a = (i * Math.PI) / 3 - Math.PI / 2
-          return <circle key={i} cx={110 + Math.cos(a) * 24} cy={50 + Math.sin(a) * 24} r="9" fill="#fff3d6" stroke="#4a1810" strokeWidth="2" />
-        })}
-        <circle cx="110" cy="50" r="9" fill="#ffc21a" stroke="#4a1810" strokeWidth="3" />
-        <path d="M80 26 A 38 38 0 0 1 120 12" fill="none" stroke="rgba(255,255,255,.5)" strokeWidth="5" strokeLinecap="round" />
-      </g>
-      <polygon points={star(26, 108, 9)} fill="#e2a92f" stroke="#4a1810" strokeWidth="2.5" strokeLinejoin="round" />
-      <polygon points={star(194, 108, 9)} fill="#e2a92f" stroke="#4a1810" strokeWidth="2.5" strokeLinejoin="round" />
-      {word(122, 36, 138, 'LITTLE', 7, '#4a1810', '#4a1810', 9)}
-      {word(122, 36, 138, 'LITTLE', 3.5, '#e2a92f', '#4a1810', 9)}
-      {word(122, 36, 138, 'LITTLE', 0, '#fff3d6', '#4a1810', 9)}
-      {word(206, 82, 204, 'REEL', 10, '#4a1810', '#4a1810', 12)}
-      {word(206, 82, 204, 'REEL', 5, '#e2a92f', '#4a1810', 12)}
-      {word(206, 82, 204, 'REEL', 0, '#fff3d6', '#4a1810', 12)}
+    <g transform={mirror ? 'translate(240 0) scale(-1 1)' : undefined}>
+      {FEATHERS.map((f, i) => (
+        <g key={i} transform={`translate(134 ${f.y}) rotate(${f.a})`}>
+          <path
+            d={`M0 ${-f.w / 2} C${f.L * 0.45} ${-f.w * 0.62} ${f.L * 0.8} ${-f.w * 0.42} ${f.L} ${-f.w * 0.12} C${f.L * 0.85} ${f.w * 0.3} ${f.L * 0.5} ${f.w * 0.55} 0 ${f.w / 2} Z`}
+            fill="url(#metal)" stroke="#6b4a0c" strokeWidth="1.7" strokeLinejoin="round"
+          />
+          <path d={`M12 ${f.w * 0.04} Q${f.L * 0.55} ${f.w * 0.02} ${f.L - 8} ${-f.w * 0.1}`} fill="none" stroke="#8a6416" strokeWidth="1.2" strokeLinecap="round" opacity=".75" />
+          <path d={`M10 ${-f.w / 2 + 3.2} Q${f.L * 0.5} ${-f.w * 0.52} ${f.L * 0.82} ${-f.w * 0.3}`} fill="none" stroke="#fff6c8" strokeWidth="1.5" strokeLinecap="round" opacity=".85" />
+        </g>
+      ))}
+    </g>
+  )
+}
+
+function Wings() {
+  return (
+    <svg className="wings" viewBox="0 0 240 190" aria-hidden>
+      <defs>
+        <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#fff0b0" />
+          <stop offset=".45" stopColor="#e2b44a" />
+          <stop offset="1" stopColor="#a8761c" />
+        </linearGradient>
+      </defs>
+      <Wing />
+      <Wing mirror />
+      <circle cx="120" cy="92" r="38" fill="url(#metal)" stroke="#6b4a0c" strokeWidth="2" />
+      <circle cx="120" cy="92" r="33.5" fill="#6b4a0c" />
+      <circle cx="120" cy="92" r="31.5" fill="#13595a" />
+      <circle cx="120" cy="92" r="31.5" fill="none" stroke="#2fc7c0" strokeWidth="2.5" />
+      {Array.from({ length: 6 }, (_, i) => {
+        const a = (i * Math.PI) / 3 - Math.PI / 2
+        return <circle key={i} cx={120 + Math.cos(a) * 18} cy={92 + Math.sin(a) * 18} r="7.5" fill="#fff3d6" stroke="#6b4a0c" strokeWidth="1.5" />
+      })}
+      <circle cx="120" cy="92" r="7" fill="url(#metal)" stroke="#6b4a0c" strokeWidth="1.8" />
+      <path d="M96 76 A 30 30 0 0 1 124 62" fill="none" stroke="rgba(255,255,255,.45)" strokeWidth="4" strokeLinecap="round" />
+      <path d="M22 140 H218 L208 156 L218 172 H22 L32 156 Z" fill="#d8381f" stroke="#6b4a0c" strokeWidth="3" strokeLinejoin="round" />
+      <path d="M22 140 H218 L208 156 L218 172 H22 L32 156 Z" fill="none" stroke="url(#metal)" strokeWidth="1.6" strokeLinejoin="round" />
+      <text x="120" y="164" fontSize="21" textAnchor="middle" textLength="150" lengthAdjust="spacingAndGlyphs" className="word" fill="#6b4a0c" transform="translate(0 1.6)">LITTLE REEL</text>
+      <text x="120" y="164" fontSize="21" textAnchor="middle" textLength="150" lengthAdjust="spacingAndGlyphs" className="word" fill="url(#metal)" stroke="#6b4a0c" strokeWidth="0.8">LITTLE REEL</text>
     </svg>
   )
 }
@@ -510,7 +527,7 @@ export default function Kid() {
               {curCh && <img src={`/thumbs/${curCh.icon}.jpg`} alt="" />}
             </button>
             <div className="grille">
-              <Mark />
+              <Wings />
             </div>
           </div>
         </div>
