@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 //go:embed icon.svg
@@ -16,7 +18,7 @@ var iconSVG []byte
 
 // installLauncher puts the app where a Linux desktop can find it: the binary in ~/.local/bin, the icon, a menu entry
 // and (if there is a Desktop folder) a desktop shortcut. All of it launches `little-reel --kiosk`.
-func installLauncher(dataDir string) error {
+func installLauncher(dataDir string, port int) error {
 	if runtime.GOOS != "linux" {
 		return errors.New("--install only works on Linux (it writes a desktop launcher)")
 	}
@@ -28,7 +30,7 @@ func installLauncher(dataDir string) error {
 	if err != nil {
 		return err
 	}
-	if err := installTo(home, exe); err != nil {
+	if err := installTo(home, exe, port); err != nil {
 		return err
 	}
 	fmt.Println("Launcher installed. Now downloading the tools it needs (yt-dlp, and ffmpeg and deno if missing)...")
@@ -37,24 +39,33 @@ func installLauncher(dataDir string) error {
 		return fmt.Errorf("the launcher is installed, but downloading the tools failed: %w", err)
 	}
 	fmt.Println("Done. Open \"Little Reel\" from the application menu or the desktop.")
+	fmt.Println()
+	fmt.Println("Manage the playlists from any other computer on this network:")
+	for _, u := range adminURLs(port) {
+		fmt.Println("  " + u)
+	}
 	return nil
 }
 
-func installTo(home, exe string) error {
+func installTo(home, exe string, port int) error {
 	bin := filepath.Join(home, ".local", "bin", "little-reel")
 	icon := filepath.Join(home, ".local", "share", "icons", "hicolor", "scalable", "apps", "little-reel.svg")
 	apps := filepath.Join(home, ".local", "share", "applications")
+	portArg := ""
+	if port != defaultPort {
+		portArg = fmt.Sprintf(" -port %d", port)
+	}
 	entry := fmt.Sprintf(`[Desktop Entry]
 Type=Application
 Name=Little Reel
 Comment=Curated videos for little ones
-Exec="%s" --kiosk
+Exec="%s" --kiosk%s
 Icon=little-reel
 Terminal=false
 Categories=AudioVideo;Video;
 StartupNotify=false
 StartupWMClass=%s
-`, bin, wmClass)
+`, bin, portArg, wmClass)
 
 	if err := copyExecutable(exe, bin); err != nil {
 		return err
@@ -115,4 +126,26 @@ func copyExecutable(src, dst string) error {
 		return err
 	}
 	return os.Rename(tmp, dst)
+}
+
+const defaultPort = 8080
+
+// adminURLs lists the addresses the edit mode can be reached at from another machine: the hostname and the local IPs.
+func adminURLs(port int) []string {
+	var urls []string
+	if h, err := os.Hostname(); err == nil && h != "" {
+		if !strings.Contains(h, ".") {
+			h += ".local"
+		}
+		urls = append(urls, fmt.Sprintf("http://%s:%d/admin", h, port))
+	}
+	addrs, _ := net.InterfaceAddrs()
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok {
+			if ip := n.IP.To4(); ip != nil && !ip.IsLoopback() && !ip.IsLinkLocalUnicast() {
+				urls = append(urls, fmt.Sprintf("http://%s:%d/admin", ip, port))
+			}
+		}
+	}
+	return urls
 }

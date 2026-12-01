@@ -55,7 +55,7 @@ This puts the program in `~/.local/bin`, adds **Little Reel** to the application
 
 If it does not open, run `~/.local/bin/little-reel --kiosk` in a terminal to see why. The same output is saved in `~/.config/little-reel/little-reel.log`, and a failure shows a desktop notification.
 
-Add videos from your own computer at `http://<tv-laptop>:8080/admin`, using the TV laptop's hostname with `.local` or its IP address.
+At the end, the installer prints the addresses for managing the playlists from your own computer, for example `http://tv-laptop.local:8080/admin` (the hostname with `.local`, or the IP address).
 
 ## Run it on your own machine
 

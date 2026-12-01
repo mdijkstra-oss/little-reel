@@ -31,7 +31,7 @@ func spa(fsys fs.FS) http.Handler {
 }
 
 func main() {
-	port := flag.Int("port", 8080, "http port")
+	port := flag.Int("port", defaultPort, "http port")
 	data := flag.String("data", "", "data dir (default: user config dir)")
 	cacheDir := flag.String("cache", "", "video cache dir (default: user cache dir)")
 	cacheGB := flag.Float64("cache-gb", 3, "video cache size cap in GB")
@@ -54,7 +54,7 @@ func main() {
 		*cacheDir = filepath.Join(d, "little-reel", "videos")
 	}
 	if *install {
-		if err := installLauncher(*data); err != nil {
+		if err := installLauncher(*data, *port); err != nil {
 			log.Fatal(err)
 		}
 		return
