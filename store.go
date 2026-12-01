@@ -144,6 +144,21 @@ VALUES (?, ?, COALESCE((SELECT MAX(position) FROM channel_videos WHERE channel_i
 	return n > 0, nil
 }
 
+// SetOrder gives the listed videos positions 1..n in the given order.
+func (s *Store) SetOrder(channel int64, ids []string) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for i, id := range ids {
+		if _, err := tx.Exec("UPDATE channel_videos SET position = ? WHERE channel_id = ? AND video_id = ?", i+1, channel, id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func (s *Store) RemoveVideo(channel int64, video string) error {
 	_, err := s.db.Exec("DELETE FROM channel_videos WHERE channel_id = ? AND video_id = ?", channel, video)
 	return err

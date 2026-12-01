@@ -129,6 +129,9 @@ const Arrows = ({ fill, stroke }: { fill: string; stroke: string }) => (
   </svg>
 )
 
+const E = { w: 190, h: 107, pad: 20, topY: 70, botY: 214 }
+const E_SCALE = E.w / BOX.w
+
 export default function Kid() {
   const screen = useMemo(() => new URLSearchParams(location.search).has('screen'), [])
   const [path, setPath] = useState(location.pathname)
@@ -145,23 +148,26 @@ export default function Kid() {
   const [crop, setCrop] = useState<Crop | null | undefined>(undefined)
   const [blocked, setBlocked] = useState(false)
   const [browse, setBrowse] = useState(false)
-  const [source, setSource] = useState<'channel' | 'search'>('channel')
   const [browseVids, setBrowseVids] = useState<Video[]>([])
   const [browseCur, setBrowseCur] = useState<Video | null>(null)
-  const [memb, setMemb] = useState<Set<string>>(new Set())
+  const [zoomFrom, setZoomFrom] = useState<{ x: number; y: number } | null>(null)
+  const [pressing, setPressing] = useState(false)
+  const [hint, setHint] = useState({ text: '', on: false })
+  const [editing, setEditing] = useState<number | null>(null)
+  const [playlist, setPlaylist] = useState<Video[]>([])
+  const [nameDraft, setNameDraft] = useState('')
   const [results, setResults] = useState<SearchResult[]>([])
   const [q, setQ] = useState('')
   const [searching, setSearching] = useState(false)
   const [searchErr, setSearchErr] = useState('')
   const [fromUrl, setFromUrl] = useState(false)
-  const [naming, setNaming] = useState<{ id: number | null; value: string } | null>(null)
-  const [zoomFrom, setZoomFrom] = useState<{ x: number; y: number } | null>(null)
-  const [pressing, setPressing] = useState(false)
-  const [hint, setHint] = useState({ text: '', on: false })
+  const [dnd, setDnd] = useState<{ video: Video; from: 'top' | 'bottom' } | null>(null)
+  const [ins, setIns] = useState<{ at: number; x: number } | null>(null)
+  const [flip, setFlip] = useState(false)
 
   const tuneStart = useRef(0)
   const errors = useRef(0)
-  const drag = useRef(false)
+  const volDrag = useRef(false)
   const scrollX = useRef(0)
   const scrollTimer = useRef(0)
   const idleTimer = useRef(0)
@@ -175,6 +181,7 @@ export default function Kid() {
   const curCh = channels.find((c) => c.id === st.channel) ?? (st.on ? undefined : channels[0])
   const others = channels.filter((c) => c.id !== curCh?.id)
   const plays = screen || admin
+  const inPlaylist = useMemo(() => new Set(playlist.map((v) => v.id)), [playlist])
 
   const stars = useMemo(
     () => Array.from({ length: 34 }, () => ({
@@ -223,12 +230,13 @@ export default function Kid() {
 
   // Entering /admin: start from what the TV is doing, then be alone. Leaving: back to the shared TV, muted if a remote.
   useEffect(() => {
+    setFlip(false)
     if (admin) {
       send({ cmd: 'sync' })
       setLevel((l) => (l < 0 ? 4 : l))
     } else {
       setBrowse(false)
-      setNaming(null)
+      setEditing(null)
       if (!screen) setLevel(-1)
     }
   }, [admin])
@@ -264,20 +272,13 @@ export default function Kid() {
     return () => { stale = true }
   }, [st.video])
 
-  // Changing channel while the list is open: the channel list closes, the search list re-marks what is in the new channel.
+  // Changing channel while the program list is open closes it.
   useEffect(() => {
-    if (!browse) return
-    if (source === 'channel') {
-      closeBrowse()
-      return
-    }
-    api<Video[]>('GET', '/api/channels/' + st.channel + '/videos')
-      .then((vs) => setMemb(new Set(vs.map((v) => v.id))))
-      .catch(() => {})
+    if (browse) closeBrowse()
   }, [st.channel])
 
   const loading = !!st.video && (tuning || crop === undefined)
-  const showPlay = !st.video || st.paused || blocked
+  const showPlay = (!st.video || st.paused || blocked) && editing === null && !browse
 
   const act = {
     next: () => send({ cmd: 'next' }),
@@ -288,6 +289,12 @@ export default function Kid() {
     toggle: () => send({ cmd: st.paused ? 'resume' : 'pause' }),
   }
 
+  // Where the playing video sits when it is shrunk into a card (one row, or the editor's top row).
+  const slot = (sx: number) =>
+    editing !== null
+      ? 'translate(' + (E.pad - sx) + 'px, ' + E.topY + 'px) scale(' + E_SCALE + ')'
+      : 'translate(' + (CARD.pad - sx) + 'px, ' + CARD_Y + 'px) scale(' + CARD_SCALE + ')'
+
   const resetVidBox = () => {
     clearTimeout(scrollTimer.current)
     clearTimeout(idleTimer.current)
@@ -297,7 +304,6 @@ export default function Kid() {
   const closeBrowse = () => {
     resetVidBox()
     setBrowse(false)
-    setSource('channel')
   }
 
   const armIdle = () => {
@@ -305,14 +311,11 @@ export default function Kid() {
     if (!admin) idleTimer.current = window.setTimeout(closeBrowse, 20000)
   }
 
-  const openBrowse = async (mode: 'channel' | 'search' = 'channel') => {
-    setSearchErr('')
+  const openBrowse = async () => {
     const vs = st.channel ? await api<Video[]>('GET', '/api/channels/' + st.channel + '/videos').catch(() => []) : []
     const i = vs.findIndex((v) => v.id === st.video)
     setBrowseVids(i < 0 ? vs : [...vs.slice(i + 1), ...vs.slice(0, i)])
     setBrowseCur(i < 0 ? null : vs[i])
-    setMemb(new Set(vs.map((v) => v.id)))
-    setSource(mode)
     setHint({ text: '', on: false })
     scrollX.current = 0
     setBrowse(true)
@@ -320,10 +323,6 @@ export default function Kid() {
   }
 
   const pickCard = (v: Video, el: HTMLElement) => {
-    if (admin && source === 'search') {
-      act.video(v.id)
-      return
-    }
     const s = screenRef.current!.getBoundingClientRect()
     const c = el.getBoundingClientRect()
     const k = s.width / BOX.w
@@ -339,7 +338,7 @@ export default function Kid() {
     const v = vidBox.current
     if (!v) return
     v.style.transition = 'none'
-    v.style.transform = 'translate(' + (CARD.pad - scrollX.current) + 'px, ' + CARD_Y + 'px) scale(' + CARD_SCALE + ')'
+    v.style.transform = slot(scrollX.current)
     clearTimeout(scrollTimer.current)
     scrollTimer.current = window.setTimeout(() => { v.style.transition = '' }, 120)
     armIdle()
@@ -352,7 +351,7 @@ export default function Kid() {
   }
 
   const onScreenDown = (e: React.PointerEvent) => {
-    if (browse || naming) return
+    if (browse || editing !== null) return
     if (st.video) setPressing(true)
     press.current = {
       x: e.clientX,
@@ -395,46 +394,101 @@ export default function Kid() {
     setOpen(!open)
   }
 
-  // ---- admin: channels ----
-  const submitName = async () => {
-    if (!naming || !naming.value.trim()) return
-    const name = naming.value.trim()
-    if (naming.id === null) {
-      const { id } = await api<{ id: number }>('POST', '/api/channels', { name })
-      await loadChannels()
-      act.channel(id)
-    } else {
-      await api('PATCH', '/api/channels/' + naming.id, { name })
-      await loadChannels()
-    }
-    setNaming(null)
+  // ---- edit mode: playlists ----
+  const openEditor = async (id: number, name?: string) => {
     setOpen(false)
+    setBrowse(false)
+    setResults([])
+    setQ('')
+    setFromUrl(false)
+    setSearchErr('')
+    scrollX.current = 0
+    setEditing(id)
+    setNameDraft(name ?? all.find((c) => c.id === id)?.name ?? '')
+    await act.channel(id)
+    setPlaylist(await api<Video[]>('GET', '/api/channels/' + id + '/videos').catch(() => []))
+    send({ cmd: 'pause' })
   }
 
-  const removeChannel = async (c: Channel) => {
-    if (!confirm('Delete "' + c.name + '"? The videos stay available to add again.')) return
+  const closeEditor = () => {
+    setEditing(null)
+    setResults([])
+    setQ('')
+    setHint({ text: '', on: false })
+  }
+
+  const createPlaylist = async () => {
+    const used = all.map((c) => /^New playlist (\d+)$/.exec(c.name)).filter((m) => m).map((m) => +m![1])
+    const name = 'New playlist ' + (used.length ? Math.max(...used) + 1 : 1)
+    const { id } = await api<{ id: number }>('POST', '/api/channels', { name })
+    await loadChannels()
+    await openEditor(id, name)
+  }
+
+  const commitName = async () => {
+    const c = all.find((x) => x.id === editing)
+    const n = nameDraft.trim()
+    if (!c) return
+    if (!n || n === c.name) {
+      setNameDraft(c.name)
+      return
+    }
+    await api('PATCH', '/api/channels/' + c.id, { name: n })
+    loadChannels()
+  }
+
+  const deleteEditing = async () => {
+    const c = all.find((x) => x.id === editing)
+    if (!c || !confirm('Delete "' + c.name + '"? The videos can be added again later.')) return
     await api('DELETE', '/api/channels/' + c.id)
+    setEditing(null)
     await loadChannels()
   }
 
-  // ---- admin: videos ----
-  const toggleMember = async (v: Video) => {
-    if (!st.channel) return
-    const adding = !memb.has(v.id)
-    const mark = (on: boolean) => setMemb((s) => { const n = new Set(s); if (on) n.add(v.id); else n.delete(v.id); return n })
-    mark(adding)
+  const putOrder = (vs: Video[]) =>
+    api('PUT', '/api/channels/' + editing + '/order', { ids: vs.map((v) => v.id) })
+
+  const addToPlaylist = async (v: Video, at?: number) => {
+    if (editing === null || inPlaylist.has(v.id)) return
+    const before = playlist
+    const next = [...playlist]
+    next.splice(at ?? next.length, 0, v)
+    setPlaylist(next)
     try {
-      if (adding) await api('POST', '/api/channels/' + st.channel + '/videos', { videos: [{ id: v.id, title: v.title, channel: v.channel, duration: v.duration }] })
-      else await api('DELETE', '/api/channels/' + st.channel + '/videos/' + v.id)
+      await api('POST', '/api/channels/' + editing + '/videos', { videos: [{ id: v.id, title: v.title, channel: v.channel, duration: v.duration }] })
+      if (at !== undefined && at < next.length - 1) await putOrder(next)
       loadChannels()
     } catch (e) {
-      mark(!adding)
+      setPlaylist(before)
       setSearchErr((e as Error).message)
     }
   }
 
+  const removeFromPlaylist = async (v: Video) => {
+    if (editing === null) return
+    const before = playlist
+    setPlaylist(before.filter((p) => p.id !== v.id))
+    try {
+      await api('DELETE', '/api/channels/' + editing + '/videos/' + v.id)
+      loadChannels()
+    } catch (e) {
+      setPlaylist(before)
+      setSearchErr((e as Error).message)
+    }
+  }
+
+  const moveInPlaylist = (id: string, at: number) => {
+    const from = playlist.findIndex((v) => v.id === id)
+    if (from < 0) return
+    const next = [...playlist]
+    const [m] = next.splice(from, 1)
+    next.splice(at > from ? at - 1 : at, 0, m)
+    setPlaylist(next)
+    putOrder(next).catch((e) => setSearchErr((e as Error).message))
+  }
+
   const setIcon = async (v: Video) => {
-    await api('PATCH', '/api/channels/' + st.channel, { icon: v.id })
+    await api('PATCH', '/api/channels/' + editing, { icon: v.id })
     loadChannels()
   }
 
@@ -447,22 +501,20 @@ export default function Kid() {
       const isUrl = /^https?:\/\//.test(text)
       setResults(await api<SearchResult[]>('GET', (isUrl ? '/api/resolve?url=' : '/api/search?q=') + encodeURIComponent(text)))
       setFromUrl(isUrl)
-      scrollX.current = 0
-      stripEl()?.scrollTo({ left: 0 })
     } catch (e) {
       setSearchErr((e as Error).message)
     }
     setSearching(false)
   }
 
-  const stripEl = () => screenRef.current?.querySelector<HTMLDivElement>('.strip')
-
   const addAll = async () => {
-    if (!st.channel) return
+    if (editing === null) return
+    const fresh = results.filter((r) => !inPlaylist.has(r.id))
+    if (!fresh.length) return
     setSearching(true)
     try {
-      await api('POST', '/api/channels/' + st.channel + '/videos', { videos: results.map((r) => ({ id: r.id, title: r.title, channel: r.channel, duration: r.duration })) })
-      setMemb((s) => new Set([...s, ...results.map((r) => r.id)]))
+      await api('POST', '/api/channels/' + editing + '/videos', { videos: fresh.map((r) => ({ id: r.id, title: r.title, channel: r.channel, duration: r.duration })) })
+      setPlaylist((p) => [...p, ...fresh])
       loadChannels()
     } catch (e) {
       setSearchErr((e as Error).message)
@@ -470,9 +522,76 @@ export default function Kid() {
     setSearching(false)
   }
 
-  const cards: Video[] = source === 'search' ? results : browseVids
-  const options: ({ ch: Channel } | { plus: true })[] = [...others.map((ch) => ({ ch })), ...(admin ? [{ plus: true as const }] : [])]
+  // ---- drag and drop (mouse) ----
+  const startDrag = (e: React.DragEvent, video: Video, from: 'top' | 'bottom') => {
+    e.dataTransfer.setData('text/plain', video.id)
+    e.dataTransfer.effectAllowed = 'move'
+    setDnd({ video, from })
+  }
+
+  const endDrag = () => {
+    setDnd(null)
+    setIns(null)
+  }
+
+  const onBottomOver = (e: React.DragEvent<HTMLDivElement>) => {
+    if (!dnd) return
+    e.preventDefault()
+    const strip = e.currentTarget
+    const sr = strip.getBoundingClientRect()
+    const k = sr.width / strip.clientWidth
+    const cards = [...strip.querySelectorAll<HTMLElement>('.card')]
+    let at = cards.length
+    for (let i = 0; i < cards.length; i++) {
+      const r = cards[i].getBoundingClientRect()
+      if (e.clientX < r.left + r.width / 2) { at = i; break }
+    }
+    let x = E.pad
+    if (cards.length && at < cards.length) x = (cards[at].getBoundingClientRect().left - sr.left) / k + strip.scrollLeft - 8
+    else if (cards.length) x = (cards[cards.length - 1].getBoundingClientRect().right - sr.left) / k + strip.scrollLeft + 5
+    setIns({ at, x })
+    if (e.clientX < sr.left + 50 * k) strip.scrollLeft -= 14
+    else if (e.clientX > sr.right - 50 * k) strip.scrollLeft += 14
+  }
+
+  const onBottomDrop = (e: React.DragEvent) => {
+    e.preventDefault()
+    const at = ins ? ins.at : playlist.length
+    if (dnd) {
+      if (dnd.from === 'top') addToPlaylist(dnd.video, at)
+      else moveInPlaylist(dnd.video.id, at)
+    }
+    endDrag()
+  }
+
+  const onTopOver = (e: React.DragEvent) => {
+    if (dnd?.from === 'bottom') e.preventDefault()
+  }
+
+  const onTopDrop = (e: React.DragEvent) => {
+    e.preventDefault()
+    if (dnd?.from === 'bottom') removeFromPlaylist(dnd.video)
+    endDrag()
+  }
+
+  const flipBack = () => {
+    setFlip(true)
+    setTimeout(() => go('/'), 380)
+  }
+
   const iconOf = (c?: Channel) => (c && c.icon ? '/thumbs/' + c.icon + '.jpg' : '')
+  const ringList = admin && open ? channels : others
+  const stageT =
+    editing !== null
+      ? 'translate(-50%, calc(-50% + 40px)) scale(' + scale * 0.9 + ')'
+      : 'translate(-50%,-50%) scale(' + scale + ')'
+  const thumb = (v: Video) => (
+    <img src={'/thumbs/' + v.id + '.jpg'} alt="" loading="lazy" decoding="async" draggable={false} onError={(e) => ((e.target as HTMLImageElement).src = 'https://i.ytimg.com/vi/' + v.id + '/mqdefault.jpg')} />
+  )
+  const hover = (v: Video | null) => ({
+    onPointerEnter: (e: React.PointerEvent) => e.pointerType === 'mouse' && v && setHint({ text: v.title, on: true }),
+    onPointerLeave: () => setHint((h) => ({ ...h, on: false })),
+  })
 
   return (
     <div className={'kid' + (night ? ' night' : '')}>
@@ -509,19 +628,30 @@ export default function Kid() {
         ))}
       </div>
 
-      {admin && (
-        <div className="adminbar">
-          <b>Edit mode</b>
-          <span>{all.find((c) => c.id === st.channel)?.name ?? 'no channel yet'}</span>
-          <button onClick={() => (browse && source === 'search' ? closeBrowse() : openBrowse('search'))}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><circle cx="10" cy="10" r="6.5" /><path d="M15 15l6 6" /></svg>
-            Search
+      {editing !== null && (
+        <div className="editbar">
+          <input
+            className="nm"
+            value={nameDraft}
+            placeholder="Playlist name"
+            onChange={(e) => setNameDraft(e.target.value)}
+            onBlur={commitName}
+            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          />
+          <div className="sb">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4a2c00" strokeWidth="3" strokeLinecap="round"><circle cx="10" cy="10" r="6.5" /><path d="M15 15l6 6" /></svg>
+            <input value={q} placeholder="Search YouTube or paste a link" onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && runSearch()} />
+            <button onClick={runSearch} disabled={searching}>{searching ? <span className="spin" /> : 'Go'}</button>
+            {fromUrl && results.length > 1 && <button className="all" onClick={addAll} disabled={searching}>Add all {results.length}</button>}
+          </div>
+          <button className="round del" title="Delete playlist" onClick={deleteEditing}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" /></svg>
           </button>
-          <button onClick={() => go('/')}>To player ›</button>
+          <button className="round done" title="Done" onClick={closeEditor}>✓</button>
         </div>
       )}
 
-      <div id="stage" style={{ transform: 'translate(-50%,-50%) scale(' + scale + ')' }}>
+      <div id="stage" style={{ transform: stageT }}>
         <div className={'shell' + (open ? ' open' : '')}>
           <div className="bezel">
             <div
@@ -534,12 +664,12 @@ export default function Kid() {
               onPointerLeave={cancelPress}
             >
               <div
-                className={'vid' + (browse || zoomFrom ? ' card' : '')}
+                className={'vid' + (browse || editing !== null || zoomFrom ? ' card' : '')}
                 ref={vidBox}
                 style={{
                   transformOrigin: '0 0',
-                  transform: browse
-                    ? 'translate(' + (CARD.pad - scrollX.current) + 'px, ' + CARD_Y + 'px) scale(' + CARD_SCALE + ')'
+                  transform: browse || editing !== null
+                    ? slot(scrollX.current)
                     : zoomFrom
                       ? 'translate(' + zoomFrom.x + 'px, ' + zoomFrom.y + 'px) scale(' + CARD_SCALE + ')'
                       : undefined,
@@ -567,72 +697,80 @@ export default function Kid() {
                 )}
                 <Preview id={st.video} loading={loading} />
               </div>
-              {browse && (
-                <div
-                  className={'strip' + (admin ? ' admin' : '')}
-                  onScroll={onStripScroll}
-                  onPointerDown={armIdle}
-                  onClick={(e) => e.target === e.currentTarget && closeBrowse()}
-                >
-                  <div
-                    className="card current"
-                    onClick={closeBrowse}
-                    onPointerEnter={(e) => e.pointerType === 'mouse' && browseCur && setHint({ text: browseCur.title, on: true })}
-                    onPointerLeave={() => setHint((h) => ({ ...h, on: false }))}
-                  />
-                  {cards.map((v) => (
-                    <div
-                      key={v.id}
-                      className={'card' + (admin && memb.has(v.id) ? ' member' : '')}
-                      onClick={(e) => pickCard(v, e.currentTarget)}
-                      onPointerEnter={(e) => e.pointerType === 'mouse' && setHint({ text: v.title, on: true })}
-                      onPointerLeave={() => setHint((h) => ({ ...h, on: false }))}
-                    >
-                      <img src={'/thumbs/' + v.id + '.jpg'} alt="" loading="lazy" decoding="async" onError={(e) => ((e.target as HTMLImageElement).src = 'https://i.ytimg.com/vi/' + v.id + '/mqdefault.jpg')} />
-                      {admin && (
-                        <>
-                          <button className={'dot add' + (memb.has(v.id) ? ' on' : '')} title={memb.has(v.id) ? 'Remove from channel' : 'Add to channel'} onClick={(e) => { e.stopPropagation(); toggleMember(v) }}>
-                            {memb.has(v.id) ? '✓' : '+'}
-                          </button>
-                          {memb.has(v.id) && (
-                            <button className="dot icon" title="Use as the channel icon" onClick={(e) => { e.stopPropagation(); setIcon(v) }}>★</button>
-                          )}
-                        </>
-                      )}
+
+              {browse && editing === null && (
+                <div className="strip" onScroll={onStripScroll} onPointerDown={armIdle} onClick={(e) => e.target === e.currentTarget && closeBrowse()}>
+                  <div className="card current" onClick={closeBrowse} {...hover(browseCur)} />
+                  {browseVids.map((v) => (
+                    <div key={v.id} className="card" onClick={(e) => pickCard(v, e.currentTarget)} {...hover(v)}>
+                      {thumb(v)}
                     </div>
                   ))}
                   <div className="endpad" />
                 </div>
               )}
-              {browse && admin && source === 'search' && (
-                <div className="searchbar">
-                  <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && runSearch()} placeholder="Search YouTube or paste a link" autoFocus />
-                  <button onClick={runSearch} disabled={searching}>{searching ? <span className="spin" /> : 'Go'}</button>
-                  {fromUrl && results.length > 1 && <button className="all" onClick={addAll} disabled={searching}>Add all {results.length}</button>}
-                </div>
+
+              {editing !== null && (
+                <>
+                  <div className="cap" style={{ top: E.topY - 26 }}>{results.length ? 'Search results' : 'Search above to find videos to add'}</div>
+                  <div className="strip e" style={{ top: E.topY }} onScroll={onStripScroll} onDragOver={onTopOver} onDrop={onTopDrop}>
+                    <div className="card current" onClick={act.toggle} {...hover(null)} />
+                    {results.map((v) => (
+                      <div
+                        key={v.id}
+                        className={'card' + (inPlaylist.has(v.id) ? ' member' : '')}
+                        draggable
+                        onDragStart={(e) => startDrag(e, v, 'top')}
+                        onDragEnd={endDrag}
+                        onClick={() => act.video(v.id)}
+                        {...hover(v)}
+                      >
+                        {thumb(v)}
+                        <button className={'dot add' + (inPlaylist.has(v.id) ? ' on' : '')} title={inPlaylist.has(v.id) ? 'Remove from playlist' : 'Add to playlist'} onClick={(e) => { e.stopPropagation(); if (inPlaylist.has(v.id)) removeFromPlaylist(v); else addToPlaylist(v) }}>
+                          {inPlaylist.has(v.id) ? '✓' : '+'}
+                        </button>
+                      </div>
+                    ))}
+                    <div className="endpad" />
+                  </div>
+                  <div className="cap" style={{ top: E.botY - 26 }}>In this playlist · {playlist.length}</div>
+                  <div
+                    className={'strip e drop' + (dnd ? ' live' : '')}
+                    style={{ top: E.botY }}
+                    onDragOver={onBottomOver}
+                    onDrop={onBottomDrop}
+                    onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setIns(null) }}
+                  >
+                    {playlist.map((v) => (
+                      <div
+                        key={v.id}
+                        className={'card member' + (v.id === st.video ? ' playing' : '')}
+                        draggable
+                        onDragStart={(e) => startDrag(e, v, 'bottom')}
+                        onDragEnd={endDrag}
+                        onClick={() => act.video(v.id)}
+                        {...hover(v)}
+                      >
+                        {thumb(v)}
+                        <button className="dot add on" title="Remove from playlist" onClick={(e) => { e.stopPropagation(); removeFromPlaylist(v) }}>✓</button>
+                        <button className="dot icon" title="Use as the playlist icon" onClick={(e) => { e.stopPropagation(); setIcon(v) }}>★</button>
+                      </div>
+                    ))}
+                    {ins && <div className="ins" style={{ left: ins.x }} />}
+                    <div className="endpad" />
+                  </div>
+                </>
               )}
-              {browse && <div className={'hint' + (hint.on ? ' on' : '') + (source === 'search' ? ' low' : '')}>{searchErr || hint.text}</div>}
-              {naming && (
-                <div className="namebox" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
-                  <input
-                    autoFocus
-                    value={naming.value}
-                    placeholder="Channel name"
-                    onChange={(e) => setNaming({ ...naming, value: e.target.value })}
-                    onKeyDown={(e) => { if (e.key === 'Enter') submitName(); if (e.key === 'Escape') setNaming(null) }}
-                  />
-                  <button onClick={submitName}>✓</button>
-                  <button onClick={() => setNaming(null)}>✕</button>
-                </div>
-              )}
-              {showPlay && !naming && !browse && (
+
+              {(browse || editing !== null) && <div className={'hint' + (hint.on ? ' on' : '') + (editing !== null ? ' e' : '')}>{searchErr || hint.text}</div>}
+              {showPlay && (
                 <div className={'power' + (st.video ? ' paused' : '')}>
                   {!loaded ? null : st.video || (!admin && channels.length) ? (
                     <span className="tri">
                       <svg width="70" height="70" viewBox="0 0 100 100"><path d="M28 12 L88 50 L28 88Z" fill="#fff8d6" stroke="#9a5d00" strokeWidth="10" strokeLinejoin="round" /></svg>
                     </span>
                   ) : (
-                    <span>{admin ? (st.channel ? 'Empty channel: press Search above to add videos' : 'Open the circle menu, press + to make a channel') : 'Nothing to watch yet. Parents: open /admin'}</span>
+                    <span>{admin ? 'Open the circle menu and press + to make a playlist' : 'Nothing to watch yet. Parents: open /admin'}</span>
                   )}
                 </div>
               )}
@@ -645,13 +783,13 @@ export default function Kid() {
             className="vol"
             ref={volRef}
             onPointerDown={(e) => {
-              drag.current = true
+              volDrag.current = true
               setFromX(e)
               try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* synthetic pointer */ }
             }}
-            onPointerMove={(e) => drag.current && setFromX(e)}
-            onPointerUp={() => (drag.current = false)}
-            onPointerCancel={() => (drag.current = false)}
+            onPointerMove={(e) => volDrag.current && setFromX(e)}
+            onPointerUp={() => (volDrag.current = false)}
+            onPointerCancel={() => (volDrag.current = false)}
           >
             {COLS.map((c, i) => (
               <div key={i} className={'seg' + (i <= level ? ' on' : '')} style={{ '--col': c, height: 32 + i * (68 / 6) + '%' } as React.CSSProperties} />
@@ -659,40 +797,42 @@ export default function Kid() {
           </div>
           <div id="veil" onClick={() => setOpen(false)} />
 
+          {admin && (
+            <button className={'switch' + (flip ? ' flip' : '')} title="Back to normal mode" onClick={flipBack}>
+              <b className="t">EDIT</b>
+              <i className="slot" />
+              <i className="lever" />
+              <b className="bm">PLAY</b>
+            </button>
+          )}
+
           <div className="panel">
             <div className="chwell" />
             <div>
-              {options.map((o, n) => {
-                const a = ((-126 + n * (360 / options.length)) * Math.PI) / 180
-                const pos = { '--x': Math.cos(a) * 165 + 'px', '--y': Math.sin(a) * 165 + 'px', '--dl': n * 35 + 'ms' }
-                if ('plus' in o) {
-                  return (
-                    <div key="plus" className="opt plus" role="button" style={pos as React.CSSProperties} onClick={() => setNaming({ id: null, value: '' })}>+</div>
-                  )
-                }
-                const c = o.ch
+              {ringList.map((c, n) => {
+                const a = ((-126 + n * (360 / ringList.length)) * Math.PI) / 180
                 return (
-                  <div key={c.id} className="opt" role="button" title={admin ? c.name : undefined} style={{ ...tint(c.id), ...pos } as React.CSSProperties} onClick={() => { setOpen(false); act.channel(c.id) }}>
+                  <div
+                    key={c.id}
+                    className="opt"
+                    role="button"
+                    title={admin ? c.name : undefined}
+                    style={{ ...tint(c.id), '--x': Math.cos(a) * 165 + 'px', '--y': Math.sin(a) * 165 + 'px', '--dl': n * 35 + 'ms' } as React.CSSProperties}
+                    onClick={() => { setOpen(false); act.channel(c.id) }}
+                  >
                     {iconOf(c) && <img src={iconOf(c)} alt="" />}
-                    {admin && (
-                      <>
-                        <button className="mini x" title="Delete channel" onClick={(e) => { e.stopPropagation(); removeChannel(c) }}>✕</button>
-                        <button className="mini ed" title="Rename channel" onClick={(e) => { e.stopPropagation(); setNaming({ id: c.id, value: c.name }) }}>✎</button>
-                      </>
-                    )}
+                    {admin && <button className="mini ed" title="Edit playlist" onClick={(e) => { e.stopPropagation(); openEditor(c.id, c.name) }}>✎</button>}
                   </div>
                 )
               })}
             </div>
-            <button className="chbtn" style={tint(curCh?.id ?? 0)} onClick={toggleMenu}>
-              {iconOf(curCh) && <img src={iconOf(curCh)} alt="" />}
+            <button
+              className={'chbtn' + (admin && open ? ' plus' : '')}
+              style={admin && open ? undefined : tint(curCh?.id ?? 0)}
+              onClick={admin && open ? createPlaylist : toggleMenu}
+            >
+              {admin && open ? '+' : iconOf(curCh) && <img src={iconOf(curCh)} alt="" />}
             </button>
-            {admin && open && curCh && (
-              <>
-                <button className="mini x big" title="Delete channel" onClick={() => removeChannel(curCh)}>✕</button>
-                <button className="mini ed big" title="Rename channel" onClick={() => setNaming({ id: curCh.id, value: curCh.name })}>✎</button>
-              </>
-            )}
             <div className="grille">
               <Logo />
             </div>

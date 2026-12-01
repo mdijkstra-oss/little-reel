@@ -100,6 +100,20 @@ func (s *Server) routes(mux *http.ServeMux) {
 		writeJSON(w, 200, vs)
 	})
 	mux.HandleFunc("POST /api/channels/{id}/videos", s.addVideos)
+	mux.HandleFunc("PUT /api/channels/{id}/order", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			IDs []string `json:"ids"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+			fail(w, 400, err)
+			return
+		}
+		if err := s.store.SetOrder(chanID(r), b.IDs); err != nil {
+			fail(w, 500, err)
+			return
+		}
+		w.WriteHeader(204)
+	})
 	mux.HandleFunc("DELETE /api/channels/{id}/videos/{vid}", func(w http.ResponseWriter, r *http.Request) {
 		if err := s.store.RemoveVideo(chanID(r), r.PathValue("vid")); err != nil {
 			fail(w, 500, err)
