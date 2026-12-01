@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './kid.css'
-import { api, Channel, SearchResult, Video } from './api'
+import { api, Channel, SearchResult, Status, Video } from './api'
 
 const COLS = ['#31d843', '#4be03a', '#8fe02e', '#d8e022', '#ffc41a', '#ff8a1a', '#ff3b2f']
 const hue = (id: number) => (id * 67 + 20) % 360
@@ -164,6 +164,7 @@ export default function Kid() {
   const [pop, setPop] = useState<Video | null>(null)
   const [flip, setFlip] = useState(false)
   const [isDraft, setIsDraft] = useState(false)
+  const [setup, setSetup] = useState<Status | null>(null)
   // Once a tab has been in edit mode it keeps the switch, so you can flip back. The ?screen page never shows it.
   const [unlocked, setUnlocked] = useState(sessionStorage.getItem('lr-admin') === '1')
   const creating = useRef<Promise<number> | null>(null)
@@ -232,6 +233,21 @@ export default function Kid() {
       document.removeEventListener('touchmove', blockTouch)
       clearInterval(clock)
     }
+  }, [])
+
+  // The first start downloads yt-dlp and friends; say so on the TV instead of failing silently.
+  useEffect(() => {
+    let stop = false
+    const poll = async () => {
+      while (!stop) {
+        const s = await api<Status>('GET', '/api/status').catch(() => null)
+        if (s) setSetup(s)
+        if (s?.ready) return
+        await new Promise((r) => setTimeout(r, 1000))
+      }
+    }
+    poll()
+    return () => { stop = true }
   }, [])
 
   useEffect(() => {
@@ -844,6 +860,11 @@ export default function Kid() {
                   ) : (
                     <span>Nothing to watch yet. Parents: open /admin</span>
                   )}
+                </div>
+              )}
+              {setup && !setup.ready && (
+                <div className="power setup">
+                  <span>{setup.error ? 'Setup failed: ' + setup.error : 'Getting ready… ' + (setup.tool || '') + ' ' + setup.percent + '%'}</span>
                 </div>
               )}
               {admin && loaded && editing === null && !isDraft && (

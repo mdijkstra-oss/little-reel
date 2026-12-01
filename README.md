@@ -51,9 +51,9 @@ chmod +x little-reel-linux-amd64
 
 On an ARM machine use `little-reel-linux-arm64`.
 
-This puts the program in `~/.local/bin`, adds **Little Reel** to the application menu and the desktop, and needs no root. Opening it starts the server and a fullscreen browser (Firefox, Chromium or Chrome) on the TV page; closing the browser quits the app. It does not start at boot.
+This puts the program in `~/.local/bin`, adds **Little Reel** to the application menu and the desktop, and downloads the tools it needs (yt-dlp, and ffmpeg and deno if they are missing) with progress shown in the terminal. It needs no root and internet access. Opening **Little Reel** starts the server and a fullscreen browser (Firefox, Chromium or Chrome) on the TV page; closing the browser quits the app. It does not start at boot.
 
-The first start downloads yt-dlp, and ffmpeg and deno if they are missing, which takes about a minute. The laptop needs internet access.
+If it does not open, run `~/.local/bin/little-reel --kiosk` in a terminal to see why. The same output is saved in `~/.config/little-reel/little-reel.log`, and a failure shows a desktop notification.
 
 Add videos from your own computer at `http://<tv-laptop>:8080/admin`, using the TV laptop's hostname with `.local` or its IP address.
 

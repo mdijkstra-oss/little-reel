@@ -172,3 +172,4 @@
 .popout .ptitle{color:#fff8d6;font:600 13px system-ui,sans-serif;padding:2px 34px 8px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .popout .pclose{position:absolute;top:6px;right:8px;width:26px;height:26px;border:0;border-radius:50%;background:#d8381f;color:#fff;font:700 14px system-ui,sans-serif;cursor:pointer}
 .chbtn.q{font-size:104px}
+.power.setup{z-index:9;background:#0a1a1a}

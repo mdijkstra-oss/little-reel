@@ -16,7 +16,7 @@ var iconSVG []byte
 
 // installLauncher puts the app where a Linux desktop can find it: the binary in ~/.local/bin, the icon, a menu entry
 // and (if there is a Desktop folder) a desktop shortcut. All of it launches `little-reel --kiosk`.
-func installLauncher() error {
+func installLauncher(dataDir string) error {
 	if runtime.GOOS != "linux" {
 		return errors.New("--install only works on Linux (it writes a desktop launcher)")
 	}
@@ -31,8 +31,12 @@ func installLauncher() error {
 	if err := installTo(home, exe); err != nil {
 		return err
 	}
-	fmt.Println("Installed. Open \"Little Reel\" from the application menu or the desktop.")
-	fmt.Println("The first start downloads yt-dlp and ffmpeg, which takes a minute.")
+	fmt.Println("Launcher installed. Now downloading the tools it needs (yt-dlp, and ffmpeg and deno if missing)...")
+	tools := &Tools{dir: filepath.Join(dataDir, "bin")}
+	if err := tools.Setup(); err != nil {
+		return fmt.Errorf("the launcher is installed, but downloading the tools failed: %w", err)
+	}
+	fmt.Println("Done. Open \"Little Reel\" from the application menu or the desktop.")
 	return nil
 }
 

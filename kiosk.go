@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -85,7 +86,7 @@ func kioskArgs(kind, profile, url string) []string {
 	}
 }
 
-func startBrowser(bin, kind, profile, url string) (*exec.Cmd, error) {
+func startBrowser(bin, kind, profile, url string, out io.Writer) (*exec.Cmd, error) {
 	if err := os.MkdirAll(profile, 0o755); err != nil {
 		return nil, err
 	}
@@ -96,7 +97,7 @@ func startBrowser(bin, kind, profile, url string) (*exec.Cmd, error) {
 		}
 		cmd.Env = append(os.Environ(), "MOZ_USE_XINPUT2=1")
 	}
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	cmd.Stdout, cmd.Stderr = out, out
 	return cmd, cmd.Start()
 }
 
@@ -113,16 +114,35 @@ func waitReady(port int, timeout time.Duration) error {
 	return fmt.Errorf("server did not come up on port %d", port)
 }
 
+// logToFile also writes the log to little-reel.log in the data folder: a launcher has no terminal to show errors in.
+func logToFile(dataDir string) io.Writer {
+	f, err := os.OpenFile(filepath.Join(dataDir, "little-reel.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
+		return os.Stderr
+	}
+	w := io.MultiWriter(os.Stderr, f)
+	log.SetOutput(w)
+	return w
+}
+
+// fatalKiosk logs the error and shows it as a desktop notification, since nobody is watching a terminal.
+func fatalKiosk(err error) {
+	log.Print(err)
+	exec.Command("notify-send", "-i", "little-reel", "Little Reel could not start", err.Error()+" (see little-reel.log in the data folder)").Run()
+	os.Exit(1)
+}
+
 // runKiosk serves and opens the browser fullscreen on the TV page (/?screen). When the browser exits, so does the app.
 func runKiosk(srv *http.Server, port int, dataDir string) {
+	out := logToFile(dataDir)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 	if err := waitReady(port, 15*time.Second); err != nil {
 		select {
 		case e := <-errc:
-			log.Fatal(e)
+			fatalKiosk(e)
 		default:
-			log.Fatal(err)
+			fatalKiosk(err)
 		}
 	}
 	select {
@@ -132,12 +152,13 @@ func runKiosk(srv *http.Server, port int, dataDir string) {
 	}
 	bin, kind, err := findBrowser()
 	if err != nil {
-		log.Fatal(err)
+		fatalKiosk(err)
 	}
 	url := fmt.Sprintf("http://localhost:%d/?screen", port)
-	cmd, err := startBrowser(bin, kind, filepath.Join(dataDir, "browser"), url)
+	started := time.Now()
+	cmd, err := startBrowser(bin, kind, filepath.Join(dataDir, "browser"), url, out)
 	if err != nil {
-		log.Fatal(err)
+		fatalKiosk(fmt.Errorf("could not start %s: %w", bin, err))
 	}
 	log.Printf("kiosk: %s (%s) on %s", bin, kind, url)
 
@@ -146,7 +167,11 @@ func runKiosk(srv *http.Server, port int, dataDir string) {
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 	select {
-	case <-done:
+	case err := <-done:
+		if time.Since(started) < 5*time.Second {
+			log.Printf("the browser exited right away: %v", err)
+			exec.Command("notify-send", "-i", "little-reel", "Little Reel", "The browser closed right away (see little-reel.log in the data folder).").Run()
+		}
 	case <-sig:
 		cmd.Process.Kill()
 	}

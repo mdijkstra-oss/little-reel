@@ -39,13 +39,6 @@ func main() {
 	install := flag.Bool("install", false, "install a desktop launcher and icon (Linux), then exit")
 	flag.Parse()
 
-	if *install {
-		if err := installLauncher(); err != nil {
-			log.Fatal(err)
-		}
-		return
-	}
-
 	if *data == "" {
 		d, err := os.UserConfigDir()
 		if err != nil {
@@ -59,6 +52,12 @@ func main() {
 			log.Fatal(err)
 		}
 		*cacheDir = filepath.Join(d, "little-reel", "videos")
+	}
+	if *install {
+		if err := installLauncher(*data); err != nil {
+			log.Fatal(err)
+		}
+		return
 	}
 	thumbs := filepath.Join(*data, "thumbs")
 	for _, d := range []string{*data, *cacheDir, thumbs} {
