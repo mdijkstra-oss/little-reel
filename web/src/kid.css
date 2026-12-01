@@ -129,7 +129,8 @@
 .editbar .nm:focus{box-shadow:0 5px 0 #c77d00,0 0 0 4px #2fc7c0,0 10px 16px rgba(0,0,0,.35)}
 .editbar .round{flex:none;width:46px;height:46px;border:0;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;font:700 22px system-ui,sans-serif;box-shadow:0 4px 0 rgba(0,0,0,.35)}
 .editbar .del{background:#d8381f;color:#fff}
-.editbar .round:hover,.strip.e{inset:auto 0 auto 0;height:107px;padding:0 20px;gap:14px}
+.editbar .round:hover{filter:brightness(1.1)}
+.strip.e{inset:auto 0 auto 0;height:107px;padding:0 20px;gap:14px}
 .strip.e .card{width:190px;height:107px;border-radius:14px}
 .strip.e .dot{width:28px;height:28px;font-size:15px;line-height:28px;right:6px}
 .strip.e .dot.add{top:6px}
