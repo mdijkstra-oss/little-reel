@@ -38,7 +38,8 @@ A toy TV / 90s gadget feel. The TV is the whole app: no home screen, no back but
 - **Next button**: huge, brightly coloured. Plays another video from the current channel.
 - **Autoplay only**: picks a random video from the current channel and keeps going. Avoid repeating the last few videos in small channels.
 - **TV static / "tuning in"** transition on every switch, with a sound. Hides the download wait and makes it part of the toy.
-- No pause, mute or volume controls. Volume fixed at a level the parent sets.
+- **Volume**: a 90s-toy LED bar below the channel button, 6-8 chunky segments under plastic-looking shapes, green through yellow to red. Tap a segment to jump to that level, or drag along the bar. Bottom segment is the minimum (no mute). It only sets the page's `<video>` volume; the system volume is set low once by the parent, which is the effective cap. No parental-control setting in the app.
+- No pause or mute controls.
 - No suggestions, no search, no text input, no likes/favourites.
 - The page swallows all keyboard events (`preventDefault`), has no focusable elements, and disables pinch-zoom and edge swipes.
 
@@ -50,6 +51,7 @@ No web dashboard. The admin surface is an HTTP API in the Go server, driven by a
   - On a YouTube video, playlist or channel page: pick or create a TV channel, add the video (or bulk-add a list).
   - Sends the URL only; the Go side resolves everything with yt-dlp, so YouTube DOM changes don't break it.
   - Popup lists channels: rename, choose icon (from library thumbnails), remove videos, delete channel.
+  - Deliberately thin: a glorified playlist manager, nothing more.
   - Requests go through the extension's **background service worker**, not the content script: YouTube pages are https, the laptop API is plain http on the LAN, and content scripts get blocked as mixed content.
   - Settings: server address (e.g. `her-laptop.local:PORT`) and write token.
 - **API auth**: read endpoints (used by the kid UI) are open; write endpoints require a token set once in the extension options. Guards against stray devices on the LAN.
