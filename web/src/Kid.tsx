@@ -15,7 +15,7 @@ const isNight = () => {
 
 type Crop = { iw: number; ih: number; w: number; h: number; x: number; y: number }
 const BOX = { w: 720, h: 405 }
-const CARD = { w: 240, h: 135, pad: 24 }
+const CARD = { w: 272, h: 153, pad: 20 }
 const CARD_SCALE = CARD.w / BOX.w
 const CARD_Y = (BOX.h - CARD.h) / 2
 
@@ -73,6 +73,7 @@ export default function Kid() {
   const [browseVids, setBrowseVids] = useState<Video[]>([])
   const [zoomFrom, setZoomFrom] = useState<{ x: number; y: number } | null>(null)
   const [pressing, setPressing] = useState(false)
+  const [paused, setPaused] = useState(false)
   const scrollX = useRef(0)
   const scrollTimer = useRef(0)
   const idleTimer = useRef(0)
@@ -158,6 +159,8 @@ export default function Kid() {
 
   const play = async (ch: number, id: string, push = true) => {
     setBrowse(false)
+    setOn(true)
+    setPaused(false)
     setCur(ch)
     setVid(id)
     setSeq((s) => s + 1)
@@ -251,13 +254,26 @@ export default function Kid() {
   }
 
   const onScreenDown = (e: React.PointerEvent) => {
-    if (!on || browse) return
-    setPressing(true)
+    if (browse) return
+    if (on) setPressing(true)
     press.current = {
       x: e.clientX,
       y: e.clientY,
-      timer: window.setTimeout(() => { cancelPress(); openBrowse() }, 600),
+      timer: window.setTimeout(() => {
+        if (on) { cancelPress(); openBrowse() }
+      }, 600),
     }
+  }
+
+  // A short tap: start from the big button, otherwise pause or resume.
+  const onScreenUp = () => {
+    if (!press.current) return
+    cancelPress()
+    if (!on) return powerOn()
+    const v = vref.current
+    if (!v) return
+    if (v.paused) v.play().catch(() => setPaused(true))
+    else v.pause()
   }
 
   const onScreenMove = (e: React.PointerEvent) => {
@@ -327,7 +343,7 @@ export default function Kid() {
               ref={screenRef}
               onPointerDown={onScreenDown}
               onPointerMove={onScreenMove}
-              onPointerUp={cancelPress}
+              onPointerUp={onScreenUp}
               onPointerCancel={cancelPress}
               onPointerLeave={cancelPress}
             >
@@ -352,7 +368,9 @@ export default function Kid() {
                     autoPlay
                     playsInline
                     style={videoStyle(crop)}
-                    onCanPlay={(e) => e.currentTarget.play().catch(() => {})}
+                    onCanPlay={(e) => e.currentTarget.play().catch(() => setPaused(true))}
+                    onPlay={() => setPaused(false)}
+                    onPause={(e) => !e.currentTarget.ended && setPaused(true)}
                     onPlaying={() => {
                       errors.current = 0
                       setTimeout(() => setTuning(false), Math.max(0, 300 - (Date.now() - tuneStart.current)))
@@ -381,16 +399,16 @@ export default function Kid() {
                   <div className="endpad" />
                 </div>
               )}
-              {!on && (
-                <button className="power" onClick={powerOn}>
-                  {!loaded ? null : channels.length ? (
+              {(!on || paused) && (
+                <div className={'power' + (on ? ' paused' : '')}>
+                  {!loaded ? null : channels.length || on ? (
                     <span className="tri">
                       <svg width="70" height="70" viewBox="0 0 100 100"><path d="M28 12 L88 50 L28 88Z" fill="#fff8d6" stroke="#9a5d00" strokeWidth="10" strokeLinejoin="round" /></svg>
                     </span>
                   ) : (
                     <span>Add some videos at /admin</span>
                   )}
-                </button>
+                </div>
               )}
             </div>
           </div>

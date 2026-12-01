@@ -101,11 +101,13 @@
 @keyframes hop{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-22px)}}
 .screen.pressing{transform:scale(.985);transition:transform .6s ease-in}
 .screen{transition:transform .2s}
-.strip{position:absolute;inset:0;z-index:3;display:flex;align-items:center;gap:18px;padding:0 24px;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;scroll-snap-type:x proximity;scrollbar-width:none;animation:stripIn .4s .15s both}
+.strip{position:absolute;inset:0;z-index:3;display:flex;align-items:center;gap:16px;padding:0 20px;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;scroll-snap-type:x proximity;scroll-padding:0 20px;scrollbar-width:none;animation:stripIn .4s .15s both}
 .strip::-webkit-scrollbar{display:none}
-.strip .card{flex:none;width:240px;height:135px;border:0;padding:0;border-radius:16px;overflow:hidden;cursor:pointer;background:#123;scroll-snap-align:start;box-shadow:0 0 0 4px rgba(255,255,255,.9),0 8px 18px rgba(0,0,0,.5)}
+.strip .card{flex:none;width:272px;height:153px;border:0;padding:0;border-radius:18px;overflow:hidden;cursor:pointer;background:#123;scroll-snap-align:start;box-shadow:0 0 0 4px rgba(255,255,255,.9),0 8px 18px rgba(0,0,0,.5)}
 .strip .card.current{background:transparent;box-shadow:0 0 0 4px #ffd23f,0 0 24px rgba(255,210,63,.7)}
 .strip .card img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
 .strip .endpad{flex:none;width:6px}
 @keyframes stripIn{from{opacity:0;transform:translateX(30px)}to{opacity:1;transform:none}}
 .screen:has(.strip){background:#0b2626}
+.power.paused{background:rgba(10,30,30,.35)}
+.strip{z-index:4}
