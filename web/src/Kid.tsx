@@ -49,6 +49,63 @@ function Preview({ id, loading }: { id: string; loading: boolean }) {
   )
 }
 
+// 1940s radio-premium style enamel club pin: serrated gold rim, red band with arched lettering, film reel.
+const star = (cx: number, cy: number, r: number) =>
+  Array.from({ length: 10 }, (_, i) => {
+    const a = (i * Math.PI) / 5 - Math.PI / 2
+    const rr = i % 2 ? r * 0.42 : r
+    return `${(cx + Math.cos(a) * rr).toFixed(1)},${(cy + Math.sin(a) * rr).toFixed(1)}`
+  }).join(' ')
+
+const RIM = (() => {
+  let d = ''
+  for (let i = 0; i < 360; i++) {
+    const a = (i / 360) * Math.PI * 2
+    const r = 95 + 3.4 * Math.cos(a * 24)
+    d += (i ? 'L' : 'M') + (100 + Math.cos(a) * r).toFixed(1) + ' ' + (100 + Math.sin(a) * r).toFixed(1)
+  }
+  return d + 'Z'
+})()
+
+function Pin() {
+  return (
+    <svg className="pin" viewBox="0 0 200 200" aria-hidden>
+      <defs>
+        <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#ffe9a0" />
+          <stop offset=".5" stopColor="#d9a93a" />
+          <stop offset="1" stopColor="#7a5a14" />
+        </linearGradient>
+        <path id="arcTop" d="M 37.5 100 A 62.5 62.5 0 0 1 162.5 100" />
+        <path id="arcBot" d="M 25.5 100 A 74.5 74.5 0 0 0 174.5 100" />
+      </defs>
+      <path d={RIM} fill="url(#gold)" />
+      <circle cx="100" cy="100" r="86" fill="#7a5a14" />
+      <circle cx="100" cy="100" r="84" fill="url(#gold)" />
+      <circle cx="100" cy="100" r="79" fill="#d8381f" />
+      <circle cx="100" cy="100" r="57" fill="#a82814" />
+      <circle cx="100" cy="100" r="55.5" fill="#fff1cf" />
+      <text className="arc" textAnchor="middle" fill="#fff1cf">
+        <textPath href="#arcTop" startOffset="50%">LITTLE REEL</textPath>
+      </text>
+      <text className="arc small" textAnchor="middle" fill="#ffd86b">
+        <textPath href="#arcBot" startOffset="50%">TV CLUB</textPath>
+      </text>
+      <polygon points={star(30, 100, 7)} fill="#ffd86b" />
+      <polygon points={star(170, 100, 7)} fill="#ffd86b" />
+      <circle cx="100" cy="100" r="44" fill="#13595a" />
+      <circle cx="100" cy="100" r="44" fill="none" stroke="#2fc7c0" strokeWidth="3" />
+      {Array.from({ length: 6 }, (_, i) => {
+        const a = (i * Math.PI) / 3 - Math.PI / 2
+        return <circle key={i} cx={100 + Math.cos(a) * 25} cy={100 + Math.sin(a) * 25} r="9.5" fill="#fff1cf" />
+      })}
+      <circle cx="100" cy="100" r="9" fill="#ffc21a" stroke="#a86a00" strokeWidth="2.5" />
+      <circle cx="100" cy="100" r="3" fill="#a86a00" />
+      <path d="M28 78 A 74 74 0 0 1 96 27" fill="none" stroke="rgba(255,255,255,.6)" strokeWidth="7" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 const Arrows = ({ fill, stroke }: { fill: string; stroke: string }) => (
   <svg viewBox="0 0 210 120">
     <path d="M20 12 L96 60 L20 108Z M104 12 L180 60 L104 108Z" fill={fill} stroke={stroke} strokeWidth="12" strokeLinejoin="round" />
@@ -470,13 +527,7 @@ export default function Kid() {
               {curCh && <img src={`/thumbs/${curCh.icon}.jpg`} alt="" />}
             </button>
             <div className="grille">
-              <div className="badge">
-                <i className="rivet tl" /><i className="rivet tr" /><i className="rivet bl" /><i className="rivet br" />
-                <span className="word">Little Reel</span>
-                <svg className="swash" viewBox="0 0 200 14" aria-hidden>
-                  <path d="M6 9 C 40 2, 80 2, 110 7 S 170 12, 194 4" />
-                </svg>
-              </div>
+              <Pin />
             </div>
           </div>
         </div>
