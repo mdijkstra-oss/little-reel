@@ -94,12 +94,7 @@
 .vid.card{border-radius:48px}
 .preview{position:absolute;inset:0;z-index:2;background:#0b1b1b;opacity:1;transition:opacity .4s;pointer-events:none;overflow:hidden}
 .preview.done{opacity:0}
-.preview img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(.72)}
-.preview .dots{position:absolute;left:0;right:0;bottom:12%;display:flex;gap:18px;justify-content:center}
-.preview .dots i{width:26px;height:26px;border-radius:50%;background:#fff8d6;box-shadow:0 4px 0 rgba(0,0,0,.25);animation:hop .9s ease-in-out infinite}
-.preview .dots i:nth-child(2){animation-delay:.15s;background:#ffd23f}
-.preview .dots i:nth-child(3){animation-delay:.3s;background:#ff8fab}
-@keyframes hop{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-22px)}}
+.preview img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(.85)}
 .screen.pressing{transform:scale(.985);transition:transform .6s ease-in}
 .screen{transition:transform .2s}
 .strip{position:absolute;inset:0;z-index:3;display:flex;align-items:center;gap:16px;padding:0 20px;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;scroll-snap-type:x proximity;scroll-padding:0 20px;scrollbar-width:none;animation:stripIn .4s .15s both}
@@ -165,3 +160,6 @@
 .strip.e .card.member.playing{box-shadow:0 0 0 4px #ffd23f,0 0 18px rgba(255,210,63,.6)}
 .strip.e.drop{outline:2px dashed rgba(255,255,255,.16);outline-offset:-6px;border-radius:18px}
 .strip.e.drop.live{outline-color:#ffd23f;background:rgba(255,210,63,.07)}
+.reel-spin{transform-box:fill-box;transform-origin:center;animation:reelspin .8s linear infinite;animation-play-state:paused}
+.reel-spin.on{animation-play-state:running}
+@keyframes reelspin{to{transform:rotate(360deg)}}

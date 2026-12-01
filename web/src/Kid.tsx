@@ -69,7 +69,6 @@ function Preview({ id, loading }: { id: string; loading: boolean }) {
   return (
     <div className={'preview' + (loading ? '' : ' done')} onTransitionEnd={() => !loading && setGone(true)}>
       {ok && id && <img src={`/thumbs/${id}.jpg`} alt="" onError={() => setOk(false)} />}
-      <div className="dots"><i /><i /><i /></div>
     </div>
   )
 }
@@ -82,7 +81,7 @@ const WORDS = [
 ]
 const REEL = { cx: 42, cy: 148, rim: 35, enamel: 31 }
 
-function Logo() {
+function Logo({ spinning }: { spinning: boolean }) {
   const t = (w: (typeof WORDS)[number]) => (
     <text key={w.text} x={w.x} y={w.y} fontSize={w.size} className="script">{w.text}</text>
   )
@@ -109,6 +108,7 @@ function Logo() {
         <circle cx={REEL.cx} cy={REEL.cy} r={REEL.rim} />
       </g>
       <g fill="url(#enamel)" stroke="#6b4a0c" strokeWidth="2.6" {...round}>{WORDS.map(t)}</g>
+      <g className={'reel-spin' + (spinning ? ' on' : '')}>
       <circle cx={REEL.cx} cy={REEL.cy} r={REEL.enamel + 1.4} fill="#6b4a0c" />
       <circle cx={REEL.cx} cy={REEL.cy} r={REEL.enamel} fill="#13595a" />
       <circle cx={REEL.cx} cy={REEL.cy} r={REEL.enamel} fill="none" stroke="#2fc7c0" strokeWidth="2.4" />
@@ -117,6 +117,7 @@ function Logo() {
         return <circle key={i} cx={REEL.cx + Math.cos(a) * 17.5} cy={REEL.cy + Math.sin(a) * 17.5} r="7" fill="#fff3d6" stroke="#6b4a0c" strokeWidth="1.4" />
       })}
       <circle cx={REEL.cx} cy={REEL.cy} r="6.2" fill="url(#metal)" stroke="#6b4a0c" strokeWidth="1.6" />
+      </g>
       <path d={`M${REEL.cx - 22} ${REEL.cy - 14} A 26 26 0 0 1 ${REEL.cx + 4} ${REEL.cy - 26}`} fill="none" stroke="rgba(255,255,255,.45)" strokeWidth="3.4" strokeLinecap="round" />
     </svg>
   )
@@ -834,7 +835,7 @@ export default function Kid() {
               {admin && open ? '+' : iconOf(curCh) && <img src={iconOf(curCh)} alt="" />}
             </button>
             <div className="grille">
-              <Logo />
+              <Logo spinning={loading} />
             </div>
           </div>
         </div>
