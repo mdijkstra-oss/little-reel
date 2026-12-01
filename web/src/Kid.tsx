@@ -469,7 +469,15 @@ export default function Kid() {
             <button className="chbtn" style={curCh ? tint(curCh.id) : undefined} onClick={toggleMenu}>
               {curCh && <img src={`/thumbs/${curCh.icon}.jpg`} alt="" />}
             </button>
-            <div className="grille" />
+            <div className="grille">
+              <div className="badge">
+                <i className="rivet tl" /><i className="rivet tr" /><i className="rivet bl" /><i className="rivet br" />
+                <span className="word">Little Reel</span>
+                <svg className="swash" viewBox="0 0 200 14" aria-hidden>
+                  <path d="M6 9 C 40 2, 80 2, 110 7 S 170 12, 194 4" />
+                </svg>
+              </div>
+            </div>
           </div>
         </div>
       </div>
