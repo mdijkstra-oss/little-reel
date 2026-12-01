@@ -17,7 +17,7 @@ Personal tool for one child on one laptop. Keep it as small and simple as possib
 ## Content model
 
 - **TV channel** = a parent-made named playlist with an icon. Holds videos from anywhere on YouTube. A video can be in several channels. The only kid-facing concept.
-- Icon defaults to the first video's thumbnail; can be changed to any thumbnail of a video already in the library. Thumbnails are downloaded once at add time, so the kid UI never contacts YouTube.
+- Icon defaults to the first video's thumbnail; can be changed to any thumbnail of a video already in the library. Thumbnails are downloaded once at add time (maxres, then hq720, then mqdefault), so the kid UI never contacts YouTube. On startup, videos missing a thumbnail are backfilled and small (320px) ones are upgraded.
 - **No auto-sync.** Nothing appears unless the parent adds it. Pasting a playlist URL is a one-time bulk add; videos can be removed afterwards.
 - **Shorts are rejected/hidden** (duration under ~61s or `/shorts/` URL).
 
@@ -57,7 +57,8 @@ Toy-TV look, base = `concepts/c`. The TV is the whole app: no home screen, no ba
 - **Back / forward**: teal back button (previous video) and yellow forward button (next video from the current channel), side by side under the screen; moderately sized, with a decorative dotted speaker grille filling the rest of the row.
 - **Volume**: LED bar of 7 chunky segments, green to red. Tap a segment or drag along the bar. Lowest segment always lit (no mute). Only sets the page's video volume; the system volume (set low once by the parent) is the effective cap.
 - **Autoplay only**: random video from the current channel, keeps going. Avoid repeating the last few videos in small channels.
-- **Loading look**: while a video loads, its thumbnail is shown under an animated ribbed-glass ripple (SVG displacement filter plus flutes). Once the video plays the effect is gone and playback is clean.
+- **Loading look**: while a video loads, its thumbnail is shown slightly dimmed with three bouncing dots; it fades out once the video plays.
+- **Program list**: long-press (about 0.6s) on the TV screen. The playing video zooms out into the first card of a horizontally scrolling row of every program in the current channel (thumbnails only, current program first). Swipe sideways to browse; tap a card and it zooms back in and plays. Tapping the shrunken video or empty space just zooms back; it also closes after 20s idle or on any button press.
 - No pause, search, text input, likes or favourites. No suggestions.
 - Page swallows all keyboard events, has no focusable elements, disables pinch-zoom and edge swipes.
 - Hover effects (mouse only) on buttons, radial icons and the volume bar. Touch works already on her laptop.

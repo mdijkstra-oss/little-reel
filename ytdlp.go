@@ -79,7 +79,7 @@ func entries(out []byte) ([]Entry, error) {
 	res := []Entry{}
 	for _, r := range raws {
 		d := int(r.Duration)
-		if !idRe.MatchString(r.ID) || strings.HasPrefix(r.Title, "[") || (d > 0 && d <= 60) {
+		if !idRe.MatchString(r.ID) || r.Title == "" || strings.HasPrefix(r.Title, "[") || (d > 0 && d <= 60) {
 			continue
 		}
 		ch := r.Channel

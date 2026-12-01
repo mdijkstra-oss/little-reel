@@ -246,14 +246,24 @@ func (s *Server) backfillThumbs() {
 	sem := make(chan struct{}, 8)
 	var wg sync.WaitGroup
 	for _, id := range ids {
-		if exists(filepath.Join(s.thumbs, id+".jpg")) {
-			continue
-		}
 		wg.Add(1)
 		sem <- struct{}{}
 		go func(id string) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			p := filepath.Join(s.thumbs, id+".jpg")
+			if fi, err := os.Stat(p); err == nil && fi.Size() >= 25000 {
+				return
+			} else if err == nil {
+				// small file = the 320px fallback; try for a sharper one
+				c := http.Client{Timeout: 15 * time.Second}
+				for _, name := range []string{"maxresdefault", "hq720"} {
+					if downloadTo(&c, "https://i.ytimg.com/vi/"+id+"/"+name+".jpg", p) {
+						return
+					}
+				}
+				return
+			}
 			s.fetchThumb(id)
 		}(id)
 	}
