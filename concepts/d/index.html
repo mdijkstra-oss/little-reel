@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Little Reel</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;touch-action:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#12303a}
+body{background:radial-gradient(circle at 20% 10%,#1d4a55,#0d242c 70%);display:grid;place-items:center}
+#stage{position:absolute;left:0;top:0;width:1366px;height:768px;transform-origin:0 0}
+#body{position:absolute;left:30px;top:24px;width:1306px;height:720px;border-radius:96px;
+ background:
+  radial-gradient(circle at 12% 18%,#e8604c 0 5px,transparent 6px),radial-gradient(circle at 31% 88%,#2f7f8f 0 6px,transparent 7px),
+  radial-gradient(circle at 55% 6%,#f2b632 0 4px,transparent 5px),radial-gradient(circle at 77% 93%,#e8604c 0 5px,transparent 6px),
+  radial-gradient(circle at 93% 35%,#2f7f8f 0 5px,transparent 6px),radial-gradient(circle at 4% 62%,#f2b632 0 6px,transparent 7px),
+  radial-gradient(circle at 66% 50%,#2f7f8f 0 3px,transparent 4px),radial-gradient(circle at 40% 4%,#2f7f8f 0 3px,transparent 4px),
+  radial-gradient(circle at 98% 80%,#e8604c 0 4px,transparent 5px),radial-gradient(circle at 18% 50%,#f2b632 0 3px,transparent 4px),
+  linear-gradient(160deg,#f7ecd3,#ead9b5);
+ box-shadow:inset 0 10px 0 #fff8e6,inset 0 -18px 0 #cdb88c,0 30px 0 #07161b,0 40px 60px #0008}
+#bezel{position:absolute;left:40px;top:40px;width:840px;height:490px;border-radius:56px;background:#1f2a33;
+ box-shadow:inset 0 12px 20px #000a,0 6px 0 #fff8e6,0 -4px 0 #c2ad82;padding:20px}
+#screen{position:relative;width:800px;height:450px;border-radius:34px;overflow:hidden;background:#000;
+ box-shadow:0 0 0 4px #0b1116,inset 0 0 40px #000}
+#screen:after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:34px;
+ background:repeating-linear-gradient(0deg,#0000 0 3px,#0003 3px 4px),radial-gradient(ellipse at 30% 15%,#fff3 0,transparent 45%),radial-gradient(ellipse,#0000 60%,#0007)}
+.scene{position:absolute;inset:0;overflow:hidden;filter:hue-rotate(var(--h,0deg));transition:filter .4s}
+.scene .bg{position:absolute;inset:-50%;animation:spin 18s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.scene svg{position:absolute;width:var(--s);height:var(--s);left:var(--x);top:var(--y);animation:bob var(--d) ease-in-out infinite alternate;animation-delay:var(--dl)}
+@keyframes bob{from{transform:translate(0,0) rotate(-10deg) scale(.9)}to{transform:translate(var(--dx),var(--dy)) rotate(14deg) scale(1.1)}}
+#static{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;opacity:0;pointer-events:none;z-index:3}
+#static.on{opacity:1}
+/* channel */
+#chan{position:absolute;left:1020px;top:130px;width:200px;height:200px;border-radius:50%;border:0;padding:0;cursor:pointer;z-index:6;
+ background:radial-gradient(circle at 35% 25%,#ffa65c,#f26a2e 55%,#c8461a);
+ box-shadow:0 14px 0 #8f2f10,0 22px 24px #0006,inset 0 6px 6px #ffd7b0,inset 0 -10px 14px #a83a14;transition:transform .08s,box-shadow .08s}
+#chan:active,#chan.open{transform:translateY(10px);box-shadow:0 4px 0 #8f2f10,0 8px 10px #0006,inset 0 6px 6px #ffd7b0,inset 0 -10px 14px #a83a14}
+#chan .well{position:absolute;inset:26px;border-radius:50%;background:#fbf0d8;box-shadow:inset 0 8px 12px #7a4a2a88,inset 0 -3px 0 #fff,0 0 0 5px #c8461a}
+#chan svg{position:absolute;inset:36px;width:128px;height:128px}
+#ring{position:absolute;left:990px;top:100px;width:260px;height:260px;border-radius:50%;background:#0002;box-shadow:inset 0 6px 10px #0004,0 3px 0 #fff8}
+.opt{position:absolute;width:104px;height:104px;margin:-52px 0 0 -52px;left:1120px;top:230px;border-radius:50%;border:0;padding:0;z-index:5;cursor:pointer;
+ background:radial-gradient(circle at 35% 25%,#fffbee,#f0dcae);box-shadow:0 8px 0 #b79a5c,0 14px 16px #0005,inset 0 -4px 6px #0002;
+ transform:scale(.2);opacity:0;pointer-events:none;transition:transform .35s cubic-bezier(.3,1.6,.5,1),opacity .2s,left .35s cubic-bezier(.3,1.4,.5,1),top .35s cubic-bezier(.3,1.4,.5,1)}
+.opt svg{width:76px;height:76px;margin:14px}
+.opt:active{box-shadow:0 2px 0 #b79a5c;translate:0 6px}
+#menu.open .opt{transform:scale(1);opacity:1;pointer-events:auto;left:var(--tx);top:var(--ty)}
+/* next */
+#next{position:absolute;left:950px;top:430px;width:330px;height:272px;border-radius:70px;border:0;cursor:pointer;
+ background:radial-gradient(ellipse at 40% 20%,#ff8a7a,#e8402f 50%,#b82a1c);
+ box-shadow:0 22px 0 #7a1a10,0 34px 30px #0007,inset 0 8px 8px #ffc2b8,inset 0 -14px 20px #8f2216;transition:transform .07s,box-shadow .07s}
+#next:active{transform:translateY(18px);box-shadow:0 4px 0 #7a1a10,0 10px 12px #0007,inset 0 8px 8px #ffc2b8,inset 0 -14px 20px #8f2216}
+#next svg{width:190px;height:190px;filter:drop-shadow(0 6px 0 #8f2216)}
+/* volume */
+#vol{position:absolute;left:40px;top:552px;width:840px;height:150px;border-radius:44px;background:#1a2a33;
+ box-shadow:inset 0 10px 18px #000b,0 5px 0 #fff8e6,0 -3px 0 #c2ad82}
+#bar{position:absolute;left:24px;right:24px;top:14px;bottom:14px;display:flex;gap:12px;align-items:flex-end;cursor:pointer}
+.seg{flex:1;border-radius:22px 22px 14px 14px;position:relative;overflow:hidden;background:var(--c);filter:brightness(.28) saturate(.7);transition:filter .1s}
+.seg.on{filter:none;box-shadow:0 0 26px var(--c)}
+.seg:before{content:"";position:absolute;left:12%;right:12%;top:7%;height:30%;border-radius:20px;background:linear-gradient(#fffc,#fff0)}
+.seg:after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 -10px 14px #0005,inset 0 0 0 3px #fff3}
+.dots{position:absolute;display:flex;gap:10px}.dots i{width:22px;height:22px;border-radius:50%;background:#cdb88c;box-shadow:inset 0 4px 5px #0004,0 2px 0 #fff8}
+</style></head><body>
+<div id="stage">
+ <div id="body">
+  <div id="bezel"><div id="screen"><div id="scene"></div><canvas id="static" width="160" height="90"></canvas></div></div>
+  <div id="vol"><div id="bar"></div></div>
+  <div class="dots" style="left:960px;top:360px"><i></i><i></i><i></i></div>
+  <div class="dots" style="left:1190px;top:372px"><i></i><i></i></div>
+  <div id="ring"></div>
+ </div>
+ <div id="menu"></div>
+ <button id="chan" aria-label="channel"><div class="well"></div><span id="chanIcon"></span></button>
+ <button id="next" aria-label="next"><svg viewBox="0 0 100 100"><path d="M14 16 L58 50 L14 84Z M52 16 L96 50 L52 84Z" fill="#fff5e0" stroke="#fff5e0" stroke-width="8" stroke-linejoin="round"/></svg></button>
+</div>
+<script>
+const S=(b)=>'<svg viewBox="0 0 100 100" stroke-linejoin="round" stroke-linecap="round">'+b+'</svg>';
+const CH=[
+ {a:'#ffd23f',b:'#ff7a3d',svg:S('<g stroke="#f08a00" stroke-width="7">'+[...Array(8)].map((_,i)=>'<path transform="rotate('+i*45+' 50 50)" d="M50 6V20"/>').join('')+'</g><circle cx="50" cy="50" r="26" fill="#ffc400" stroke="#f08a00" stroke-width="5"/><circle cx="41" cy="46" r="3.5" fill="#6b3000"/><circle cx="59" cy="46" r="3.5" fill="#6b3000"/><path d="M40 58Q50 67 60 58" fill="none" stroke="#6b3000" stroke-width="4"/>')},
+ {a:'#2aa7c9',b:'#14437a',svg:S('<path d="M12 50Q38 18 68 40L90 24V76L68 60Q38 82 12 50Z" fill="#ff7a8a" stroke="#c13550" stroke-width="5"/><circle cx="30" cy="46" r="4.5" fill="#fff"/><circle cx="30" cy="46" r="2" fill="#222"/><path d="M50 30Q56 50 50 68" fill="none" stroke="#c13550" stroke-width="4"/>')},
+ {a:'#5b3fb5',b:'#1c1550',svg:S('<path d="M62 12A38 38 0 1 0 88 66A32 32 0 0 1 62 12Z" fill="#ffe27a" stroke="#d9a21c" stroke-width="5"/><path d="M80 18L83 26L91 27L85 32L87 40L80 36L73 40L75 32L69 27L77 26Z" fill="#fff" stroke="#d9a21c" stroke-width="3"/>')},
+ {a:'#8fe0a2',b:'#2e9d6a',svg:S('<path d="M20 42L18 12L42 28Q50 26 58 28L82 12L80 42Q92 58 78 74Q64 90 50 90Q36 90 22 74Q8 58 20 42Z" fill="#ffb066" stroke="#b5601a" stroke-width="5"/><circle cx="37" cy="52" r="5" fill="#2b1a0a"/><circle cx="63" cy="52" r="5" fill="#2b1a0a"/><path d="M45 64H55L50 70Z" fill="#e8605c" stroke="#e8605c" stroke-width="3"/><path d="M50 70Q43 78 36 72M50 70Q57 78 64 72" fill="none" stroke="#b5601a" stroke-width="3.5"/>')},
+ {a:'#ffb3d1',b:'#c2418c',svg:S('<g fill="#ff6fa8" stroke="#c2185b" stroke-width="4">'+[...Array(6)].map((_,i)=>'<ellipse transform="rotate('+i*60+' 50 50)" cx="50" cy="24" rx="13" ry="18"/>').join('')+'</g><circle cx="50" cy="50" r="13" fill="#ffd23f" stroke="#d99a00" stroke-width="4"/>')},
+ {a:'#ff9a6c',b:'#e04a7a',svg:S('<path d="M50 78Q42 90 50 94" fill="none" stroke="#444" stroke-width="3.5"/><path d="M50 8C80 8 86 40 70 62Q60 76 50 76Q40 76 30 62C14 40 20 8 50 8Z" fill="#4fc3f7" stroke="#0b6fa4" stroke-width="5"/><path d="M42 76H58L55 84H45Z" fill="#0b6fa4"/><path d="M32 28Q36 18 46 16" fill="none" stroke="#fff" stroke-width="5"/>')}
+];
+let cur=0,variant=0;
+const $=id=>document.getElementById(id);
+function fit(){const k=Math.min(innerWidth/1366,innerHeight/768);const s=$('stage').style;s.transform='scale('+k+')';s.left=(innerWidth-1366*k)/2+'px';s.top=(innerHeight-768*k)/2+'px'}
+addEventListener('resize',fit);fit();
+function scene(){
+ const c=CH[cur],v=variant;
+ const spots=[[8,10,170],[60,6,130],[34,40,220],[10,62,120],[70,56,150]];
+ let h='<div class="scene" style="--h:'+v*70+'deg"><div class="bg" style="background:conic-gradient(from '+v*40+'deg,'+c.a+','+c.b+','+c.a+','+c.b+','+c.a+')"></div>';
+ spots.forEach((p,i)=>{const sx=v%2?100-p[0]-15:p[0];h+=c.svg.replace('<svg','<svg style="--x:'+sx+'%;--y:'+p[1]+'%;--s:'+p[2]+'px;--d:'+(1.6+i*.5)+'s;--dl:-'+i*.4+'s;--dx:'+(i%2?40:-40)+'px;--dy:'+(i%3?-30:30)+'px"')});
+ $('scene').innerHTML=h+'</div>';
+}
+function icons(){
+ $('chanIcon').innerHTML=CH[cur].svg;
+ const others=CH.map((_,i)=>i).filter(i=>i!==cur);
+ $('menu').innerHTML=others.map((i,k)=>{const a=(120+k*30)*Math.PI/180;
+  return '<button class="opt" data-i="'+i+'" style="--tx:'+(1120+175*Math.cos(a))+'px;--ty:'+(230-175*Math.sin(a))+'px;transition-delay:'+k*30+'ms">'+CH[i].svg+'</button>'}).join('');
+}
+const cv=$('static'),cx=cv.getContext('2d'),img=cx.createImageData(160,90);let st=null;
+function noise(){for(let i=0;i<img.data.length;i+=4){const v=Math.random()*255|0;img.data[i]=img.data[i+1]=img.data[i+2]=v;img.data[i+3]=255}cx.putImageData(img,0,0)}
+function tune(change){
+ clearInterval(st);cv.classList.add('on');noise();st=setInterval(noise,60);
+ setTimeout(change,450);
+ setTimeout(()=>{cv.classList.remove('on');clearInterval(st)},900);
+ window._t=(window._t||0)+1;
+}
+function toggle(o){$('menu').classList.toggle('open',o);$('chan').classList.toggle('open',o)}
+$('chan').onclick=()=>toggle(!$('menu').classList.contains('open'));
+$('menu').onclick=e=>{const b=e.target.closest('.opt');if(!b)return;toggle(false);const i=+b.dataset.i;
+ tune(()=>{cur=i;variant=0;icons();scene()})};
+$('next').onclick=()=>{toggle(false);tune(()=>{variant=(variant+1)%4;scene()})};
+// volume
+const N=7,cols=['#35d44a','#6bd83a','#a6dc2e','#f2dc22','#f7a91f','#f26a1f','#ee2f2f'];
+const bar=$('bar');let lvl=3;
+bar.innerHTML=cols.map((c,i)=>'<div class="seg" style="--c:'+c+';height:'+(46+i*14)+'%"></div>').join('');
+const segs=[...bar.children];
+function setV(n){lvl=Math.max(0,Math.min(N-1,n));segs.forEach((s,i)=>s.classList.toggle('on',i<=lvl))}
+function at(e){const r=bar.getBoundingClientRect();return Math.floor((e.clientX-r.left)/r.width*N)}
+let down=false;
+bar.onpointerdown=e=>{down=true;bar.setPointerCapture(e.pointerId);setV(at(e))};
+bar.onpointermove=e=>{if(down)setV(at(e))};
+bar.onpointerup=bar.onpointercancel=()=>down=false;
+setV(lvl);icons();scene();
+</script></body></html>
