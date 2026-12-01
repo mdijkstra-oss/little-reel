@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -103,6 +104,9 @@ func (c *Cache) run(ctx context.Context, j *job, key string, height int, preview
 	}
 	if err != nil {
 		os.Remove(j.live)
+		if ctx.Err() == nil { // not just a viewer who left
+			log.Printf("download of %s failed: %v", j.id, err)
+		}
 	}
 	j.err = err
 	c.mu.Lock()

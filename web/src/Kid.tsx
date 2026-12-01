@@ -165,6 +165,7 @@ export default function Kid() {
   const [flip, setFlip] = useState(false)
   const [isDraft, setIsDraft] = useState(false)
   const [setup, setSetup] = useState<Status | null>(null)
+  const [failed, setFailed] = useState(false)
   // Once a tab has been in edit mode it keeps the switch, so you can flip back. The ?screen page never shows it.
   const [unlocked, setUnlocked] = useState(sessionStorage.getItem('lr-admin') === '1')
   const creating = useRef<Promise<number> | null>(null)
@@ -174,6 +175,7 @@ export default function Kid() {
   const volDrag = useRef(false)
   const scrollX = useRef(0)
   const scrollTimer = useRef(0)
+  const lastScroll = useRef(0)
   const idleTimer = useRef(0)
   const press = useRef<{ x: number; y: number; timer: number } | null>(null)
   const vref = useRef<HTMLVideoElement>(null)
@@ -303,6 +305,7 @@ export default function Kid() {
     setTuning(true)
     tuneStart.current = Date.now()
     setBlocked(false)
+    setFailed(false)
     errors.current = 0
   }, [st.seq])
 
@@ -370,6 +373,8 @@ export default function Kid() {
   }
 
   const pickCard = (v: Video, el: HTMLElement) => {
+    // A tap while the row is still sliding would land on a neighbouring card.
+    if (Date.now() - lastScroll.current < 250) return
     const s = screenRef.current!.getBoundingClientRect()
     const c = el.getBoundingClientRect()
     const k = s.width / BOX.w
@@ -381,6 +386,7 @@ export default function Kid() {
   }
 
   const onStripScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    lastScroll.current = Date.now()
     scrollX.current = e.currentTarget.scrollLeft
     const v = vidBox.current
     if (!v) return
@@ -783,7 +789,8 @@ export default function Kid() {
                       }}
                       onEnded={() => plays && send({ cmd: 'ended', seq: st.seq })}
                       onError={() => {
-                        if (plays && ++errors.current <= 3) setTimeout(act.next, 1500)
+                        setFailed(true)
+                      if (plays && ++errors.current <= 3) setTimeout(act.next, 1500)
                       }}
                     />
                   )}
@@ -872,6 +879,9 @@ export default function Kid() {
                     <span>Nothing to watch yet. Parents: open /admin</span>
                   )}
                 </div>
+              )}
+              {failed && !admin && (
+                <div className="power paused"><span>This video can't be played. Trying the next one…</span></div>
               )}
               {setup && !setup.ready && (
                 <div className="power setup">
