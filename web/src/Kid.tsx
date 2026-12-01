@@ -159,6 +159,8 @@ export default function Kid() {
   const [pop, setPop] = useState<Video | null>(null)
   const [flip, setFlip] = useState(false)
   const [isDraft, setIsDraft] = useState(false)
+  // Once a tab has been in edit mode it keeps the switch, so you can flip back. Her ?screen page never shows it.
+  const [unlocked, setUnlocked] = useState(sessionStorage.getItem('lr-admin') === '1')
   const creating = useRef<Promise<number> | null>(null)
 
   const tuneStart = useRef(0)
@@ -229,6 +231,10 @@ export default function Kid() {
 
   useEffect(() => {
     setFlip(false)
+    if (admin) {
+      sessionStorage.setItem('lr-admin', '1')
+      setUnlocked(true)
+    }
     if (!admin) {
       leaveCurrent()
       setEditing(null)
@@ -620,9 +626,9 @@ export default function Kid() {
     endDrag()
   }
 
-  const flipBack = () => {
+  const toggleMode = () => {
     setFlip(true)
-    setTimeout(() => go('/'), 380)
+    setTimeout(() => go(admin ? '/' : '/admin'), 380)
   }
 
   const iconOf = (c?: Channel) => (c && c.icon ? '/thumbs/' + c.icon + '.jpg' : '')
@@ -857,8 +863,8 @@ export default function Kid() {
           </div>
           <div id="veil" onClick={() => setOpen(false)} />
 
-          {admin && (
-            <button className={'switch' + (flip ? ' flip' : '')} title="Back to normal mode" onClick={flipBack}>
+          {(admin || (unlocked && !screen)) && (
+            <button className={'switch' + (admin ? (flip ? ' down' : '') : (flip ? '' : ' down'))} title={admin ? 'Back to normal mode' : 'Edit mode'} onClick={toggleMode}>
               <b className="t">EDIT</b>
               <i className="slot" />
               <i className="lever" />

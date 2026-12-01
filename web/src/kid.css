@@ -143,7 +143,7 @@
 .switch{position:absolute;left:1122px;top:150px;width:34px;height:88px;border:0;padding:0;border-radius:10px;background:linear-gradient(#2a1a14,#120a08);box-shadow:inset 0 0 0 3px #e2b44a,inset 0 0 0 5px #6b4a0c,0 3px 0 #4a3208,0 6px 8px rgba(0,0,0,.4);cursor:pointer;z-index:4}
 .switch .slot{position:absolute;left:11px;top:12px;width:12px;height:64px;border-radius:6px;background:#050303;box-shadow:inset 0 2px 4px #000}
 .switch .lever{position:absolute;left:5px;top:10px;width:24px;height:32px;border-radius:8px;background:linear-gradient(#fff6dc,#d9c291);box-shadow:0 3px 0 #8a6416,0 5px 6px rgba(0,0,0,.5);transition:top .3s cubic-bezier(.3,1.4,.5,1)}
-.switch.flip .lever{top:46px}
+.switch.down .lever{top:46px}
 .switch b{position:absolute;left:-4px;right:-4px;text-align:center;font:700 9px/1 system-ui,sans-serif;letter-spacing:.6px;color:#fff3d6;text-shadow:0 1px 0 rgba(0,0,0,.5)}
 .switch b.t{top:-14px}
 .switch b.bm{bottom:-14px}
