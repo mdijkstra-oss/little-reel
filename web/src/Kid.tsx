@@ -15,6 +15,9 @@ const isNight = () => {
 
 type Crop = { iw: number; ih: number; w: number; h: number; x: number; y: number }
 const BOX = { w: 720, h: 405 }
+const CARD = { w: 240, h: 135, pad: 24 }
+const CARD_SCALE = CARD.w / BOX.w
+const CARD_Y = (BOX.h - CARD.h) / 2
 
 // Zooms to the real picture of videos with black bars baked in. undefined = not known yet: stay hidden.
 function videoStyle(crop: Crop | null | undefined): React.CSSProperties {
@@ -31,7 +34,7 @@ function videoStyle(crop: Crop | null | undefined): React.CSSProperties {
   }
 }
 
-// Thumbnail under an animated ribbed-glass ripple while the video loads; gone once it plays.
+// While a video loads: its thumbnail, slightly dimmed, with bouncing dots. Fades out once it plays.
 function Preview({ id, loading }: { id: string; loading: boolean }) {
   const [ok, setOk] = useState(true)
   const [gone, setGone] = useState(false)
@@ -41,7 +44,7 @@ function Preview({ id, loading }: { id: string; loading: boolean }) {
   return (
     <div className={'preview' + (loading ? '' : ' done')} onTransitionEnd={() => !loading && setGone(true)}>
       {ok && id && <img src={`/thumbs/${id}.jpg`} alt="" onError={() => setOk(false)} />}
-      <div className="flutes" />
+      <div className="dots"><i /><i /><i /></div>
     </div>
   )
 }
@@ -66,6 +69,16 @@ export default function Kid() {
   const [scale, setScale] = useState(1)
   const [crop, setCrop] = useState<Crop | null | undefined>(undefined)
   const [seq, setSeq] = useState(0)
+  const [browse, setBrowse] = useState(false)
+  const [browseVids, setBrowseVids] = useState<Video[]>([])
+  const [zoomFrom, setZoomFrom] = useState<{ x: number; y: number } | null>(null)
+  const [pressing, setPressing] = useState(false)
+  const scrollX = useRef(0)
+  const scrollTimer = useRef(0)
+  const idleTimer = useRef(0)
+  const press = useRef<{ x: number; y: number; timer: number } | null>(null)
+  const vidBox = useRef<HTMLDivElement>(null)
+  const screenRef = useRef<HTMLDivElement>(null)
   const loading = !!vid && (tuning || crop === undefined)
 
   const hist = useRef<{ ch: number; id: string }[]>([])
@@ -100,12 +113,15 @@ export default function Kid() {
     const block = (e: Event) => e.preventDefault()
     const evs = ['keydown', 'keyup', 'keypress', 'contextmenu', 'gesturestart', 'dblclick']
     evs.forEach((e) => addEventListener(e, block, { passive: false }))
-    document.addEventListener('touchmove', block, { passive: false })
+    const blockTouch = (e: TouchEvent) => {
+      if (!(e.target as Element | null)?.closest?.('.strip')) e.preventDefault()
+    }
+    document.addEventListener('touchmove', blockTouch, { passive: false })
     const clock = setInterval(() => setNight(isNight()), 5 * 60 * 1000)
     return () => {
       removeEventListener('resize', fit)
       evs.forEach((e) => removeEventListener(e, block))
-      document.removeEventListener('touchmove', block)
+      document.removeEventListener('touchmove', blockTouch)
       clearInterval(clock)
     }
   }, [])
@@ -141,6 +157,7 @@ export default function Kid() {
   }
 
   const play = async (ch: number, id: string, push = true) => {
+    setBrowse(false)
     setCur(ch)
     setVid(id)
     setSeq((s) => s + 1)
@@ -181,6 +198,73 @@ export default function Kid() {
     play(p.ch, p.id, false)
   }
 
+  const resetVidBox = () => {
+    clearTimeout(scrollTimer.current)
+    clearTimeout(idleTimer.current)
+    if (vidBox.current) vidBox.current.style.transition = ''
+  }
+
+  const closeBrowse = () => {
+    resetVidBox()
+    setBrowse(false)
+  }
+
+  const armIdle = () => {
+    clearTimeout(idleTimer.current)
+    idleTimer.current = window.setTimeout(closeBrowse, 20000)
+  }
+
+  const openBrowse = async () => {
+    const vs = await videosOf(cur)
+    const i = vs.findIndex((v) => v.id === vid)
+    setBrowseVids(i < 0 ? vs : [...vs.slice(i + 1), ...vs.slice(0, i)])
+    scrollX.current = 0
+    setBrowse(true)
+    armIdle()
+  }
+
+  const pickCard = (id: string, el: HTMLElement) => {
+    const s = screenRef.current!.getBoundingClientRect()
+    const c = el.getBoundingClientRect()
+    const k = s.width / BOX.w
+    resetVidBox()
+    setZoomFrom({ x: (c.left - s.left) / k, y: (c.top - s.top) / k })
+    play(cur, id)
+    requestAnimationFrame(() => requestAnimationFrame(() => setZoomFrom(null)))
+  }
+
+  const onStripScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    scrollX.current = e.currentTarget.scrollLeft
+    const v = vidBox.current
+    if (!v) return
+    v.style.transition = 'none'
+    v.style.transform = `translate(${CARD.pad - scrollX.current}px, ${CARD_Y}px) scale(${CARD_SCALE})`
+    clearTimeout(scrollTimer.current)
+    scrollTimer.current = window.setTimeout(() => { v.style.transition = '' }, 120)
+    armIdle()
+  }
+
+  const cancelPress = () => {
+    if (press.current) clearTimeout(press.current.timer)
+    press.current = null
+    setPressing(false)
+  }
+
+  const onScreenDown = (e: React.PointerEvent) => {
+    if (!on || browse) return
+    setPressing(true)
+    press.current = {
+      x: e.clientX,
+      y: e.clientY,
+      timer: window.setTimeout(() => { cancelPress(); openBrowse() }, 600),
+    }
+  }
+
+  const onScreenMove = (e: React.PointerEvent) => {
+    const p = press.current
+    if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 14) cancelPress()
+  }
+
   const powerOn = () => {
     if (!channels.length) return
     setOn(true)
@@ -202,14 +286,6 @@ export default function Kid() {
 
   return (
     <div className={'kid' + (night ? ' night' : '')}>
-      <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden>
-        <filter id="ribbed" x="0" y="0" width="100%" height="100%">
-          <feTurbulence type="fractalNoise" baseFrequency="0.045 0" numOctaves="1" seed="3" result="n" />
-          <feDisplacementMap in="SourceGraphic" in2="n" scale="40" xChannelSelector="R" yChannelSelector="A">
-            <animate attributeName="scale" values="24;64;24" dur="1.8s" repeatCount="indefinite" />
-          </feDisplacementMap>
-        </filter>
-      </svg>
       <div id="sky">
         <div className="day-only sun">
           <svg viewBox="0 0 100 100">
@@ -246,8 +322,28 @@ export default function Kid() {
       <div id="stage" style={{ transform: `translate(-50%,-50%) scale(${scale})` }}>
         <div className={'shell' + (open ? ' open' : '')}>
           <div className="bezel">
-            <div className="screen">
-              <div className="vid">
+            <div
+              className={'screen' + (pressing ? ' pressing' : '')}
+              ref={screenRef}
+              onPointerDown={onScreenDown}
+              onPointerMove={onScreenMove}
+              onPointerUp={cancelPress}
+              onPointerCancel={cancelPress}
+              onPointerLeave={cancelPress}
+            >
+              <div
+                className={'vid' + (browse || zoomFrom ? ' card' : '')}
+                ref={vidBox}
+                style={{
+                  transformOrigin: '0 0',
+                  transform: browse
+                    ? `translate(${CARD.pad - scrollX.current}px, ${CARD_Y}px) scale(${CARD_SCALE})`
+                    : zoomFrom
+                      ? `translate(${zoomFrom.x}px, ${zoomFrom.y}px) scale(${CARD_SCALE})`
+                      : undefined,
+                  transition: zoomFrom ? 'none' : undefined,
+                }}
+              >
                 {vid && (
                   <video
                     key={seq}
@@ -267,8 +363,24 @@ export default function Kid() {
                     }}
                   />
                 )}
+                <Preview id={vid} loading={loading} />
               </div>
-              <Preview id={vid} loading={loading} />
+              {browse && (
+                <div
+                  className="strip"
+                  onScroll={onStripScroll}
+                  onPointerDown={armIdle}
+                  onClick={(e) => e.target === e.currentTarget && closeBrowse()}
+                >
+                  <button className="card current" onClick={closeBrowse} />
+                  {browseVids.map((v) => (
+                    <button key={v.id} className="card" onClick={(e) => pickCard(v.id, e.currentTarget)}>
+                      <img src={`/thumbs/${v.id}.jpg`} alt="" loading="lazy" decoding="async" />
+                    </button>
+                  ))}
+                  <div className="endpad" />
+                </div>
+              )}
               {!on && (
                 <button className="power" onClick={powerOn}>
                   {!loaded ? null : channels.length ? (
@@ -283,8 +395,8 @@ export default function Kid() {
             </div>
           </div>
 
-          <button className="btn back" onClick={back}><Arrows fill="#f1fffd" stroke="#0c6b6b" /></button>
-          <button className="btn next" onClick={next}><Arrows fill="#fff8d6" stroke="#9a5d00" /></button>
+          <button className="btn back" onClick={() => { closeBrowse(); back() }}><Arrows fill="#f1fffd" stroke="#0c6b6b" /></button>
+          <button className="btn next" onClick={() => { closeBrowse(); next() }}><Arrows fill="#fff8d6" stroke="#9a5d00" /></button>
           <div className="grille" />
           <div id="veil" onClick={() => setOpen(false)} />
 

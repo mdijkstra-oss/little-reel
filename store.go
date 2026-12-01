@@ -107,6 +107,23 @@ WHERE cv.channel_id = ? ORDER BY cv.position`, channel)
 	return res, rows.Err()
 }
 
+func (s *Store) VideoIDs() ([]string, error) {
+	rows, err := s.db.Query("SELECT id FROM videos")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 func (s *Store) Duration(id string) int {
 	var d int
 	s.db.QueryRow("SELECT duration FROM videos WHERE id = ?", id).Scan(&d)

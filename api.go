@@ -200,31 +200,64 @@ func (s *Server) addVideos(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]int{"found": len(es), "added": added})
 }
 
-func (s *Server) fetchThumb(id string) {
+// fetchThumb stores the best available thumbnail for a video; it reports whether one exists afterwards.
+func (s *Server) fetchThumb(id string) bool {
 	p := filepath.Join(s.thumbs, id+".jpg")
 	if exists(p) {
-		return
+		return true
 	}
 	c := http.Client{Timeout: 15 * time.Second}
-	resp, err := c.Get("https://i.ytimg.com/vi/" + id + "/mqdefault.jpg")
+	for _, name := range []string{"maxresdefault", "hq720", "mqdefault"} {
+		if downloadTo(&c, "https://i.ytimg.com/vi/"+id+"/"+name+".jpg", p) {
+			return true
+		}
+	}
+	return false
+}
+
+func downloadTo(c *http.Client, url, dest string) bool {
+	resp, err := c.Get(url)
 	if err != nil {
-		return
+		return false
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return
+		return false
 	}
-	f, err := os.Create(p + ".tmp")
+	f, err := os.Create(dest + ".tmp")
 	if err != nil {
-		return
+		return false
 	}
 	_, err = io.Copy(f, resp.Body)
 	f.Close()
 	if err != nil {
-		os.Remove(p + ".tmp")
+		os.Remove(dest + ".tmp")
+		return false
+	}
+	return os.Rename(dest+".tmp", dest) == nil
+}
+
+// backfillThumbs fetches thumbnails missing for videos already in the library.
+func (s *Server) backfillThumbs() {
+	ids, err := s.store.VideoIDs()
+	if err != nil {
 		return
 	}
-	os.Rename(p+".tmp", p)
+	sem := make(chan struct{}, 8)
+	var wg sync.WaitGroup
+	for _, id := range ids {
+		if exists(filepath.Join(s.thumbs, id+".jpg")) {
+			continue
+		}
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(id string) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			s.fetchThumb(id)
+		}(id)
+	}
+	wg.Wait()
 }
 
 func (s *Server) crop(w http.ResponseWriter, r *http.Request) {

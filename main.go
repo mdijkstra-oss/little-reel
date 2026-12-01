@@ -70,6 +70,8 @@ func main() {
 	}()
 	s := &Server{store: store, tools: tools, cache: NewCache(*cacheDir, int64(*cacheGB*1e9), tools), thumbs: thumbs}
 
+	go s.backfillThumbs()
+
 	mux := http.NewServeMux()
 	s.routes(mux)
 	mux.Handle("/thumbs/", http.StripPrefix("/thumbs/", http.FileServer(http.Dir(thumbs))))
