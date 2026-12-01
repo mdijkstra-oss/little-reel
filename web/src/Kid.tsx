@@ -49,24 +49,25 @@ function Preview({ id, loading }: { id: string; loading: boolean }) {
   )
 }
 
-// Wordmark made like a die-struck enamel pin: raised gold rim, dark recess line, cream enamel fill; the reel is its own jewel.
+// Wordmark made like a die-struck enamel pin, one piece: all raised gold is drawn as one merged body (letters and
+// reel rim fuse where they touch), then the enamel areas sit recessed inside it.
+const WORDS = [
+  { x: 16, y: 96, size: 74, text: 'Little' },
+  { x: 78, y: 168, size: 82, text: 'Reel' },
+]
+const REEL = { cx: 42, cy: 148, rim: 35, enamel: 31 }
+
 function Logo() {
-  const word = (x: number, y: number, size: number, text: string) => {
-    const props = { x, y, fontSize: size, className: 'script', strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const }
-    return (
-      <>
-        <text {...props} transform="translate(0 5)" fill="#6b4a0c" stroke="#6b4a0c" strokeWidth="15">{text}</text>
-        <text {...props} fill="url(#metal)" stroke="url(#metal)" strokeWidth="12">{text}</text>
-        <text {...props} fill="url(#enamel)" stroke="#6b4a0c" strokeWidth="2.6">{text}</text>
-      </>
-    )
-  }
+  const t = (w: (typeof WORDS)[number]) => (
+    <text key={w.text} x={w.x} y={w.y} fontSize={w.size} className="script">{w.text}</text>
+  )
+  const round = { strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const }
   return (
-    <svg className="logo" viewBox="0 0 230 200" aria-hidden>
+    <svg className="logo" viewBox="0 0 240 200" aria-hidden>
       <defs>
-        <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id="metal" gradientUnits="userSpaceOnUse" x1="0" y1="30" x2="0" y2="192">
           <stop offset="0" stopColor="#fff0b0" />
-          <stop offset=".45" stopColor="#e2b44a" />
+          <stop offset=".5" stopColor="#e2b44a" />
           <stop offset="1" stopColor="#a8761c" />
         </linearGradient>
         <linearGradient id="enamel" x1="0" y1="0" x2="0" y2="1">
@@ -74,21 +75,24 @@ function Logo() {
           <stop offset="1" stopColor="#f3dcae" />
         </linearGradient>
       </defs>
-      {word(16, 96, 74, 'Little')}
-      {word(66, 168, 88, 'Reel')}
-      <g>
-        <circle cx="38" cy="150" r="27" fill="#6b4a0c" transform="translate(0 4)" />
-        <circle cx="38" cy="150" r="27" fill="url(#metal)" stroke="#6b4a0c" strokeWidth="1.6" />
-        <circle cx="38" cy="150" r="22.5" fill="#6b4a0c" />
-        <circle cx="38" cy="150" r="21" fill="#13595a" />
-        <circle cx="38" cy="150" r="21" fill="none" stroke="#2fc7c0" strokeWidth="2" />
-        {Array.from({ length: 6 }, (_, i) => {
-          const a = (i * Math.PI) / 3 - Math.PI / 2
-          return <circle key={i} cx={38 + Math.cos(a) * 12.5} cy={150 + Math.sin(a) * 12.5} r="5" fill="#fff3d6" stroke="#6b4a0c" strokeWidth="1.2" />
-        })}
-        <circle cx="38" cy="150" r="4.6" fill="url(#metal)" stroke="#6b4a0c" strokeWidth="1.3" />
-        <path d="M22 138 A 19 19 0 0 1 42 130" fill="none" stroke="rgba(255,255,255,.45)" strokeWidth="3" strokeLinecap="round" />
+      <g transform="translate(0 5)" fill="#6b4a0c" stroke="#6b4a0c" strokeWidth="15" {...round}>
+        {WORDS.map(t)}
+        <circle cx={REEL.cx} cy={REEL.cy} r={REEL.rim} />
       </g>
+      <g fill="url(#metal)" stroke="url(#metal)" strokeWidth="12" {...round}>
+        {WORDS.map(t)}
+        <circle cx={REEL.cx} cy={REEL.cy} r={REEL.rim} />
+      </g>
+      <g fill="url(#enamel)" stroke="#6b4a0c" strokeWidth="2.6" {...round}>{WORDS.map(t)}</g>
+      <circle cx={REEL.cx} cy={REEL.cy} r={REEL.enamel + 1.4} fill="#6b4a0c" />
+      <circle cx={REEL.cx} cy={REEL.cy} r={REEL.enamel} fill="#13595a" />
+      <circle cx={REEL.cx} cy={REEL.cy} r={REEL.enamel} fill="none" stroke="#2fc7c0" strokeWidth="2.4" />
+      {Array.from({ length: 6 }, (_, i) => {
+        const a = (i * Math.PI) / 3 - Math.PI / 2
+        return <circle key={i} cx={REEL.cx + Math.cos(a) * 17.5} cy={REEL.cy + Math.sin(a) * 17.5} r="7" fill="#fff3d6" stroke="#6b4a0c" strokeWidth="1.4" />
+      })}
+      <circle cx={REEL.cx} cy={REEL.cy} r="6.2" fill="url(#metal)" stroke="#6b4a0c" strokeWidth="1.6" />
+      <path d={`M${REEL.cx - 22} ${REEL.cy - 14} A 26 26 0 0 1 ${REEL.cx + 4} ${REEL.cy - 26}`} fill="none" stroke="rgba(255,255,255,.45)" strokeWidth="3.4" strokeLinecap="round" />
     </svg>
   )
 }
