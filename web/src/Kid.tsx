@@ -134,7 +134,12 @@ export default function Kid() {
   const [loaded, setLoaded] = useState(false)
   const [tuning, setTuning] = useState(false)
   const [open, setOpen] = useState(false)
-  const [level, setLevel] = useState(screen ? 4 : -1)
+  // Volume is per device and remembered. -1 is muted: a remote starts muted the first time, her screen never is.
+  const [level, setLevel] = useState<number>(() => {
+    const saved = localStorage.getItem('lr-volume')
+    if (saved !== null && !Number.isNaN(+saved)) return screen && +saved < 0 ? 4 : Math.max(-1, Math.min(6, +saved))
+    return screen ? 4 : -1
+  })
   const [night, setNight] = useState(isNight)
   const [scale, setScale] = useState(1)
   const [crop, setCrop] = useState<Crop | null | undefined>(undefined)
@@ -257,6 +262,8 @@ export default function Kid() {
       setFocusName(false)
     }
   }, [focusName, editing])
+
+  useEffect(() => localStorage.setItem('lr-volume', String(level)), [level])
 
   useEffect(() => {
     const v = vref.current
@@ -399,7 +406,9 @@ export default function Kid() {
 
   const setFromX = (e: React.PointerEvent) => {
     const r = volRef.current!.getBoundingClientRect()
-    setLevel(Math.max(0, Math.min(6, Math.floor(((e.clientX - r.left) / r.width) * 7))))
+    const i = Math.max(0, Math.min(6, Math.floor(((e.clientX - r.left) / r.width) * 7)))
+    // Tapping the lowest segment again mutes (and unmutes); her screen has no mute.
+    setLevel(!screen && i === 0 && level === 0 ? -1 : i)
   }
 
   const toggleMenu = () => {
