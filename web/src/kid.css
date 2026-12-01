@@ -61,7 +61,7 @@
 .chbtn svg{filter:drop-shadow(0 4px 0 rgba(0,0,0,.3))}
 #veil{position:absolute;inset:0;z-index:3;display:none;border-radius:64px;background:rgba(20,10,40,.6)}
 .shell.open #veil{display:block}
-.opt{position:absolute;left:100px;top:82px;width:80px;height:80px;border-radius:50%;border:0;cursor:pointer;z-index:4;
+.opt{position:absolute;left:88px;top:70px;width:104px;height:104px;border-radius:50%;border:0;cursor:pointer;z-index:4;
  transform:translate(0,0) scale(.3);opacity:0;pointer-events:none;transition:transform .35s cubic-bezier(.3,1.5,.5,1) var(--dl),opacity .15s var(--dl);
  background:radial-gradient(circle at 35% 25%,#fff 0,var(--c1) 10%,var(--c1) 55%,var(--c2));
  box-shadow:inset 0 6px 0 rgba(255,255,255,.55),inset 0 -8px 0 rgba(0,0,0,.25),0 8px 0 #5a3a12,0 12px 14px rgba(0,0,0,.4)}

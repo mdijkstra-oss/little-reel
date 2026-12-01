@@ -269,7 +269,7 @@ export default function Kid() {
                   <button
                     key={c.id}
                     className="opt"
-                    style={{ ...tint(c.id), '--x': Math.cos(a) * 150 + 'px', '--y': Math.sin(a) * 150 + 'px', '--dl': n * 35 + 'ms' } as React.CSSProperties}
+                    style={{ ...tint(c.id), '--x': Math.cos(a) * 165 + 'px', '--y': Math.sin(a) * 165 + 'px', '--dl': n * 35 + 'ms' } as React.CSSProperties}
                     onClick={() => switchTo(c.id)}
                   >
                     <img src={`/thumbs/${c.icon}.jpg`} alt="" />

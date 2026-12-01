@@ -5,7 +5,7 @@ import { api, Channel, SearchResult, Status, Video } from './api'
 const watch = (id: string) => 'https://www.youtube.com/watch?v=' + id
 const dur = (s: number) => (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + String(Math.floor((s % 3600) / 60)).padStart(s >= 3600 ? 2 : 1, '0') + ':' + String(s % 60).padStart(2, '0')
 
-function ChannelCard({ c, onChange }: { c: Channel; onChange: () => void }) {
+function ChannelCard({ c, active, onActivate, onChange }: { c: Channel; active: boolean; onActivate: () => void; onChange: () => void }) {
   const [open, setOpen] = useState(false)
   const [name, setName] = useState(c.name)
   const [vids, setVids] = useState<Video[]>([])
@@ -18,8 +18,9 @@ function ChannelCard({ c, onChange }: { c: Channel; onChange: () => void }) {
   const run = (p: Promise<unknown>) => p.then(() => { setErr(''); onChange() }).catch((e) => setErr(e.message))
 
   return (
-    <div className="chan">
-      <div className="chead">
+    <div className={'chan' + (active ? ' active' : '')}>
+      <div className={'chead' + (active ? ' active' : '')} onClick={onActivate}>
+        <span className={'radio' + (active ? ' on' : '')} />
         {c.icon ? <img src={`/thumbs/${c.icon}.jpg`} alt="" /> : <div className="noicon" />}
         <input
           className="name"
@@ -27,8 +28,9 @@ function ChannelCard({ c, onChange }: { c: Channel; onChange: () => void }) {
           onChange={(e) => setName(e.target.value)}
           onBlur={() => name.trim() && name !== c.name && run(api('PATCH', `/api/channels/${c.id}`, { name: name.trim() }))}
         />
-        <button onClick={() => setOpen(!open)}>{c.count} videos {open ? '▴' : '▾'}</button>
-        <button className="danger" onClick={() => confirm(`Delete "${c.name}"?`) && run(api('DELETE', `/api/channels/${c.id}`))}>Delete</button>
+        {active && <span className="badge">adding here</span>}
+        <button onClick={(e) => { e.stopPropagation(); setOpen(!open) }}>{c.count} video{c.count === 1 ? '' : 's'} {open ? '▴' : '▾'}</button>
+        <button className="danger" onClick={(e) => { e.stopPropagation(); if (confirm(`Delete "${c.name}"?`)) run(api('DELETE', `/api/channels/${c.id}`)) }}>Delete</button>
       </div>
       {err && <div className="err" style={{ padding: '0 10px' }}>{err}</div>}
       {open && (
@@ -133,10 +135,7 @@ export default function Admin() {
         </div>
       )}
       <div className="bar">
-        <label>Add to channel:</label>
-        <select value={target} onChange={(e) => setTarget(+e.target.value)}>
-          {channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
+        <span>Adding to: <b className="chip">{channels.find((c) => c.id === target)?.name ?? 'create a channel first'}</b></span>
         <input placeholder="New channel name" value={newName} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && create()} />
         <button onClick={create}>Create</button>
       </div>
@@ -145,10 +144,13 @@ export default function Admin() {
           <h2>Search YouTube, or paste a video / playlist / channel URL</h2>
           <div className="search">
             <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && search()} placeholder="Search or paste URL" />
-            <button className="primary" onClick={search} disabled={busy === 'search'}>{busy === 'search' ? '…' : 'Go'}</button>
+            <button className="primary" onClick={search} disabled={busy === 'search'}>{busy === 'search' ? <span className="spin" /> : 'Go'}</button>
           </div>
           {msg && <div className={msg.ok ? 'ok' : 'err'}>{msg.text}</div>}
-          {results.map((r) => (
+          {busy === 'search' && (
+            <div className="loading"><span className="spin" /> {/^https?:\/\//.test(q.trim()) ? 'Adding…' : 'Searching YouTube…'}</div>
+          )}
+          {busy !== 'search' && results.map((r) => (
             <div className="row" key={r.id}>
               <img src={r.thumb} alt="" loading="lazy" />
               <div className="meta">
@@ -167,7 +169,7 @@ export default function Admin() {
         <div className="card">
           <h2>Channels</h2>
           {channels.length === 0 && <div className="sub">No channels yet. Create one above.</div>}
-          {channels.map((c) => <ChannelCard key={c.id} c={c} onChange={refresh} />)}
+          {channels.map((c) => <ChannelCard key={c.id} c={c} active={c.id === target} onActivate={() => setTarget(c.id)} onChange={refresh} />)}
         </div>
       </div>
     </div>
