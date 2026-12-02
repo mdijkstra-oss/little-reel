@@ -55,7 +55,7 @@ chmod +x little-reel-linux-amd64
 ./little-reel-linux-amd64 --install
 ```
 
-On an ARM machine use `little-reel-linux-arm64`. The `--install` step also adds the launcher that opens the TV fullscreen on the host itself; skip it if the host only serves other devices and run `./little-reel-linux-amd64` instead.
+On an ARM machine use `little-reel-linux-arm64`. The `--install` step also adds the launcher that opens the TV fullscreen on the host itself; skip it on a headless host (no screen, no browser) and just run `./little-reel-linux-amd64`: it serves, prints the addresses other devices can open, and needs no display.
 
 This puts the program in `~/.local/bin`, adds **Little Reel** to the application menu and the desktop, and downloads the tools it needs (yt-dlp, and ffmpeg and deno if they are missing) with progress shown in the terminal. It needs no root and internet access. Opening **Little Reel** starts the server and a fullscreen browser (Firefox, Brave, Chromium, Chrome, Vivaldi or Edge) on the TV page; closing the browser quits the app. To close it from the keyboard press **Ctrl+Alt+Q** (or Alt+F4); F5 reloads. Changes made in edit mode show up on the TV by themselves. It does not start at boot.
 

@@ -105,6 +105,9 @@ func main() {
 	}
 	srv := &http.Server{Addr: addr, Handler: s.bumpOnChange(mux)}
 	log.Printf("little-reel on http://localhost%s", addr)
+	for _, u := range adminURLs(*port) {
+		log.Printf("  from another device: %s", u)
+	}
 	if !*kiosk {
 		log.Fatal(srv.ListenAndServe())
 	}
