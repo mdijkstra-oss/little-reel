@@ -3,9 +3,12 @@ package main
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 
 	_ "modernc.org/sqlite"
 )
+
+const schemaVersion = 1
 
 type Store struct{ db *sql.DB }
 
@@ -32,6 +35,20 @@ CREATE TABLE IF NOT EXISTS channel_videos (
   video_id TEXT NOT NULL REFERENCES videos(id),
   position INTEGER NOT NULL,
   PRIMARY KEY (channel_id, video_id));`)
+	if err != nil {
+		return nil, err
+	}
+	// Bumped when a change to the tables needs an upgrade step that existing databases must go through.
+	var v int
+	if err := db.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
+		return nil, err
+	}
+	if v > schemaVersion {
+		return nil, fmt.Errorf("this database was made by a newer Little Reel (schema %d, this one knows %d)", v, schemaVersion)
+	}
+	if v < schemaVersion {
+		_, err = db.Exec(fmt.Sprintf("PRAGMA user_version = %d", schemaVersion))
+	}
 	return &Store{db}, err
 }
 

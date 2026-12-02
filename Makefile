@@ -1,4 +1,4 @@
-.PHONY: dev build linux
+.PHONY: dev build linux release
 
 # Vite (HMR) on :5180 proxies /api to the Go server on :8081, which air rebuilds on every .go change.
 dev:
@@ -8,8 +8,15 @@ build:
 	cd web && npm run build
 	go build -o little-reel .
 
-# Binary for the child's Linux laptop (Mint on a 64-bit PC); use GOARCH=arm64 for ARM.
+# Linux binaries, stamped with the build time (that is what updating compares). Release is the same plus publishing.
 linux:
 	cd web && npm run build
 	mkdir -p dist
-	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o dist/little-reel-linux-amd64 .
+	STAMP=$$(date -u +%Y-%m-%dT%H:%M:%SZ); \
+	for arch in amd64 arm64; do \
+		GOOS=linux GOARCH=$$arch CGO_ENABLED=0 go build -ldflags "-X main.buildTime=$$STAMP" -o dist/little-reel-linux-$$arch . || exit 1; \
+	done
+
+# Build both binaries and publish them as release $(TAG) (default v0.1.0), replacing what is there. Commit first.
+release:
+	./scripts/release.sh

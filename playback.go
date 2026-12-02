@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/json"
 	"math/rand"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -41,12 +43,13 @@ type Session struct {
 }
 
 type Hub struct {
-	lib      atomic.Int64
-	mu       sync.Mutex
-	sessions map[string]*Session
-	store    *Store
-	cache    *Cache
-	tools    *Tools
+	stateFile string
+	lib       atomic.Int64
+	mu        sync.Mutex
+	sessions  map[string]*Session
+	store     *Store
+	cache     *Cache
+	tools     *Tools
 }
 
 func newSession(st PlayState) *Session {
@@ -172,7 +175,48 @@ func (h *Hub) Do(id string, c Cmd) PlayState {
 			s.publishLocked()
 		}
 	}
+	if id == "main" {
+		h.saveState(s.st)
+	}
 	return s.st
+}
+
+// saveState remembers what the shared TV is showing, so a relaunch can bring it back.
+func (h *Hub) saveState(st PlayState) {
+	if h.stateFile == "" {
+		return
+	}
+	if b, err := json.Marshal(st); err == nil {
+		tmp := h.stateFile + ".tmp"
+		if os.WriteFile(tmp, b, 0o644) == nil {
+			os.Rename(tmp, h.stateFile)
+		}
+	}
+}
+
+// restore starts the video the TV was showing before a relaunch, if it is still there.
+func (h *Hub) restore() {
+	b, err := os.ReadFile(h.stateFile)
+	if err != nil {
+		return
+	}
+	var st PlayState
+	if json.Unmarshal(b, &st) != nil || !st.On || !idRe.MatchString(st.Video) {
+		return
+	}
+	vs, err := h.store.Videos(st.Channel)
+	if err != nil {
+		return
+	}
+	for _, v := range vs {
+		if v.ID == st.Video {
+			s := h.session("main")
+			s.mu.Lock()
+			h.play(s, st.Channel, st.Video, true)
+			s.mu.Unlock()
+			return
+		}
+	}
 }
 
 func (h *Hub) firstChannel() (int64, bool) {
@@ -273,6 +317,11 @@ func (h *Hub) play(s *Session, ch int64, id string, push bool) {
 // Bump tells every connected page the library changed (playlists or videos added, renamed, removed).
 func (h *Hub) Bump() {
 	h.lib.Add(1)
+	h.Notify()
+}
+
+// Notify sends every page the current state again, so they pick up anything the stream carries besides the TV state.
+func (h *Hub) Notify() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for _, s := range h.sessions {
@@ -296,6 +345,9 @@ func (h *Hub) ChannelGone(id int64) {
 				s.st = PlayState{Seq: s.st.Seq + 1}
 				s.next = nil
 				s.publishLocked()
+			}
+			if s == h.sessions["main"] {
+				h.saveState(s.st)
 			}
 		}
 		s.mu.Unlock()

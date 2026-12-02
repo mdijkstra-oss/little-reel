@@ -8,19 +8,27 @@ It plays only the YouTube videos you picked: no search, no recommendations, no a
 
 ## Install
 
-Little Reel is a single program for Linux. It runs on one machine (the host) and any browser on your network can open it.
+Little Reel is a single program for Linux. It runs on one machine, the host, and any browser on your network can open it.
 
 ```sh
 wget https://github.com/mdijkstra-oss/little-reel/releases/latest/download/little-reel-linux-amd64
 chmod +x little-reel-linux-amd64
-./little-reel-linux-amd64 --install
+./little-reel-linux-amd64
 ```
 
-Use `little-reel-linux-arm64` on ARM. `--install` copies the program to `~/.local/bin`, adds **Little Reel** to the application menu and the desktop, and downloads what it needs (yt-dlp, plus ffmpeg and deno if missing). No root needed.
+Use `little-reel-linux-arm64` on ARM. That is all a host needs, a headless one included: it serves, downloads the tools it needs on the first start (yt-dlp, plus ffmpeg and deno if missing), and prints the addresses other devices can open, for example `http://tv-laptop.local:8080/admin`.
 
-Opening **Little Reel** starts the server and a fullscreen browser (Firefox, Brave, Chromium, Chrome, Vivaldi or Edge) showing the TV. Quit with **Ctrl+Alt+Q** or Alt+F4. Without a screen, skip `--install` and run `./little-reel-linux-amd64`; it only serves.
+To use the host itself as the TV, add it to the application menu and the desktop:
 
-On start it prints the addresses to open from other devices, for example `http://tv-laptop.local:8080/admin`. If the launcher does not open, run `~/.local/bin/little-reel --kiosk` in a terminal; the output is also in `~/.config/little-reel/little-reel.log`.
+```sh
+./little-reel-linux-amd64 --shortcut
+```
+
+Opening **Little Reel** then starts the server and a fullscreen browser (Firefox, Brave, Chromium, Chrome, Vivaldi or Edge) showing the TV. Quit with **Ctrl+Alt+Q** or Alt+F4. If it does not open, run `~/.local/bin/little-reel --kiosk` in a terminal; the output is also in `~/.config/little-reel/little-reel.log`.
+
+## Updates
+
+The program checks for a newer release in the background and downloads it next to itself while it keeps running. When one is ready, a small **UPDATE** lever lights up in edit mode. Press it and the server restarts into the new version: the TV shows a test card for a moment, every open page reloads, and the TV comes back to the same video. If nobody presses it, the update is applied the next time Little Reel is started. `--no-update` (or `LITTLE_REEL_NO_UPDATE=1`) turns this off.
 
 ## Pages
 
@@ -61,7 +69,8 @@ Open `/admin`. It is the same TV, but the screen becomes a playlist manager; the
 ```sh
 make build && ./little-reel   # http://localhost:8080
 make dev                      # live reload
-make linux                    # dist/little-reel-linux-amd64
+make linux                    # dist/little-reel-linux-amd64 and -arm64
+make release                  # build, then publish as the GitHub release (TAG=v0.1.0 by default)
 ```
 
 Needs Go 1.26+ and Node.
@@ -73,7 +82,9 @@ Needs Go 1.26+ and Node.
 | `-cache` | user cache dir | downloaded videos |
 | `-cache-gb` | 3 | cache size limit |
 | `-kiosk` | | serve and open the fullscreen browser |
-| `-install` | | install the launcher (Linux) and exit |
+| `-shortcut` | | add Little Reel to the application menu and desktop (Linux) and exit |
+| `-no-update` | | do not download updates |
+| `-version` | | print the build time and exit |
 
 `LITTLE_REEL_BROWSER` sets the browser for `-kiosk`.
 

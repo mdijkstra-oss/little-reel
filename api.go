@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -15,12 +17,13 @@ import (
 )
 
 type Server struct {
-	quit   func()
-	store  *Store
-	tools  *Tools
-	cache  *Cache
-	hub    *Hub
-	thumbs string
+	updater *Updater
+	quit    func()
+	store   *Store
+	tools   *Tools
+	cache   *Cache
+	hub     *Hub
+	thumbs  string
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -46,6 +49,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/state", s.state)
 	mux.HandleFunc("POST /api/control", s.control)
 	mux.HandleFunc("POST /api/quit", s.quitKiosk)
+	mux.HandleFunc("POST /api/update/apply", s.applyUpdate)
 	mux.HandleFunc("GET /favicon.svg", favicon)
 	mux.HandleFunc("GET /api/resolve", s.resolve)
 	mux.HandleFunc("GET /api/channels", func(w http.ResponseWriter, r *http.Request) {
@@ -458,10 +462,17 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 	for {
 		select {
 		case st := <-ch:
+			var ready, applying bool
+			if s.updater != nil {
+				ready, applying = s.updater.State()
+			}
 			b, _ := json.Marshal(struct {
 				PlayState
-				Lib int64 `json:"lib"`
-			}{st, s.hub.Lib()})
+				Lib      int64  `json:"lib"`
+				Boot     string `json:"boot"`
+				Update   bool   `json:"update"`
+				Updating bool   `json:"updating"`
+			}{st, s.hub.Lib(), bootID, ready, applying})
 			fmt.Fprintf(w, "data: %s\n\n", b)
 			rc.Flush()
 		case <-keep.C:
@@ -521,4 +532,22 @@ func (s *Server) quitKiosk(w http.ResponseWriter, r *http.Request) {
 func favicon(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "image/svg+xml")
 	w.Write(iconSVG)
+}
+
+// applyUpdate restarts into the downloaded update. It answers first; the restart follows a moment later.
+func (s *Server) applyUpdate(w http.ResponseWriter, r *http.Request) {
+	if s.updater == nil {
+		http.NotFound(w, r)
+		return
+	}
+	if ready, _ := s.updater.State(); !ready {
+		fail(w, http.StatusConflict, errors.New("no update is ready"))
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
+	go func() {
+		if err := s.updater.Apply(s.cache.CancelAll); err != nil {
+			log.Printf("update failed: %v", err)
+		}
+	}()
 }

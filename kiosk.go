@@ -11,7 +11,9 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -162,12 +164,59 @@ func startBrowser(b browser, profile, url string, out io.Writer) (*exec.Cmd, err
 	return cmd, cmd.Start()
 }
 
-// stopBrowser closes the browser and everything it started (its own process group), then makes sure.
-func stopBrowser(cmd *exec.Cmd, b browser, done <-chan error) {
-	pid := cmd.Process.Pid
+// window is the kiosk browser: its process (also the id of its process group) and the Flatpak app, if it is one.
+type window struct {
+	pid     int
+	flatpak string
+}
+
+var win struct {
+	mu sync.Mutex
+	w  window
+}
+
+func setWindow(w window) {
+	win.mu.Lock()
+	win.w = w
+	win.mu.Unlock()
+}
+
+func currentWindow() window {
+	win.mu.Lock()
+	defer win.mu.Unlock()
+	return win.w
+}
+
+// adoptWindow takes over the browser a previous run of this program started (see relaunch). The browser is still
+// this process's child, since a relaunch replaces the program in place.
+func adoptWindow() (window, <-chan error, bool) {
+	a := os.Getenv("LITTLE_REEL_ADOPT")
+	pid, fp, _ := strings.Cut(a, "|")
+	n, err := strconv.Atoi(pid)
+	if err != nil || n <= 1 || syscall.Kill(n, 0) != nil {
+		return window{}, nil, false
+	}
+	done := make(chan error, 1)
+	go func() {
+		var ws syscall.WaitStatus
+		if _, err := syscall.Wait4(n, &ws, 0, nil); err == nil {
+			done <- nil
+			return
+		}
+		for syscall.Kill(n, 0) == nil { // not our child after all: watch for it to go away
+			time.Sleep(time.Second)
+		}
+		done <- nil
+	}()
+	return window{pid: n, flatpak: fp}, done, true
+}
+
+// stopWindow closes the browser and everything it started (its own process group), then makes sure.
+func stopWindow(w window, done <-chan error) {
+	pid := w.pid
 	syscall.Kill(-pid, syscall.SIGTERM)
-	if b.flatpak != "" {
-		exec.Command("flatpak", "kill", b.flatpak).Run() // the sandboxed app can outlive the `flatpak run` process
+	if w.flatpak != "" {
+		exec.Command("flatpak", "kill", w.flatpak).Run() // the sandboxed app can outlive the `flatpak run` process
 	}
 	select {
 	case <-done:
@@ -190,14 +239,17 @@ func waitReady(port int, timeout time.Duration) error {
 }
 
 // logToFile also writes the log to little-reel.log in the data folder: a launcher has no terminal to show errors in.
-func logToFile(dataDir string) io.Writer {
-	f, err := os.OpenFile(filepath.Join(dataDir, "little-reel.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+func logToFile(dataDir string) *os.File {
+	flags := os.O_CREATE | os.O_WRONLY | os.O_APPEND
+	if os.Getenv("LITTLE_REEL_RELAUNCH") != "1" {
+		flags |= os.O_TRUNC
+	}
+	f, err := os.OpenFile(filepath.Join(dataDir, "little-reel.log"), flags, 0o644)
 	if err != nil {
 		return os.Stderr
 	}
-	w := io.MultiWriter(os.Stderr, f)
-	log.SetOutput(w)
-	return w
+	log.SetOutput(io.MultiWriter(os.Stderr, f))
+	return f
 }
 
 // fatalKiosk logs the error and shows it as a desktop notification, since nobody is watching a terminal.
@@ -226,6 +278,13 @@ func runKiosk(srv *http.Server, port int, dataDir string, quit <-chan struct{}) 
 	default:
 	}
 	url := fmt.Sprintf("http://localhost:%d/?screen", port)
+	w, done, adopted := adoptWindow()
+	if adopted {
+		log.Printf("kept the open browser window (pid %d)", w.pid)
+		setWindow(w)
+		waitWindow(srv, w, done, quit, time.Time{})
+		return
+	}
 	log.Printf("looking for a browser (PATH=%s)", os.Getenv("PATH"))
 	b, err := findBrowser()
 	if err != nil {
@@ -246,21 +305,28 @@ func runKiosk(srv *http.Server, port int, dataDir string, quit <-chan struct{}) 
 	}
 	log.Printf("kiosk: %s %s (%s) on %s", b.exe, b.flatpak, b.kind, url)
 
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
+	w = window{pid: cmd.Process.Pid, flatpak: b.flatpak}
+	setWindow(w)
+	waitWindow(srv, w, exited, quit, started)
+}
+
+// waitWindow runs until the browser closes, a quit is requested or the program is stopped, then shuts the server down.
+func waitWindow(srv *http.Server, w window, done <-chan error, quit <-chan struct{}, started time.Time) {
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 	select {
 	case err := <-done:
-		if time.Since(started) < 5*time.Second {
+		if !started.IsZero() && time.Since(started) < 5*time.Second {
 			log.Printf("the browser exited right away: %v", err)
 			exec.Command("notify-send", "-i", "little-reel", "Little Reel", "The browser closed right away (see little-reel.log in the data folder).").Run()
 		}
 	case <-sig:
-		stopBrowser(cmd, b, done)
+		stopWindow(w, done)
 	case <-quit:
 		log.Print("quit requested")
-		stopBrowser(cmd, b, done)
+		stopWindow(w, done)
 	}
 	srv.Close()
 }

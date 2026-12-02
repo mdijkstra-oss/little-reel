@@ -13,19 +13,49 @@ const isNight = () => {
   return q ? q === 'night' : h >= 18 || h < 7
 }
 
-type Play = { on: boolean; channel: number; video: string; paused: boolean; seq: number; lib?: number }
+type Play = { on: boolean; channel: number; video: string; paused: boolean; seq: number; lib?: number; boot?: string; update?: boolean; updating?: boolean }
 const OFF: Play = { on: false, channel: 0, video: '', paused: false, seq: 0 }
 
 function usePlay(session: string) {
   const [st, setSt] = useState<Play>(OFF)
+  const [lost, setLost] = useState(false)
   useEffect(() => {
+    let boot = ''
     const es = new EventSource('/api/state?session=' + encodeURIComponent(session))
-    es.onmessage = (e) => setSt(JSON.parse(e.data))
+    es.onmessage = (e) => {
+      const p: Play = JSON.parse(e.data)
+      // The server was replaced (an update): load the new page.
+      if (boot && p.boot && p.boot !== boot) return location.reload()
+      if (p.boot) boot = p.boot
+      setLost(false)
+      setSt(p)
+    }
+    es.onerror = () => setLost(true)
     return () => es.close()
   }, [session])
+  // A short hiccup stays invisible; a longer one shows the test card.
+  const [card, setCard] = useState(false)
+  useEffect(() => {
+    if (!lost) return setCard(false)
+    const t = setTimeout(() => setCard(true), 1500)
+    return () => clearTimeout(t)
+  }, [lost])
   const send = (c: Record<string, unknown>) =>
     api<Play>('POST', '/api/control?session=' + encodeURIComponent(session), c).catch(() => undefined)
-  return [st, send] as const
+  return [st, send, card] as const
+}
+
+// Shown while the server is away (an update, a restart): old TV colour bars and a spinning reel.
+function TestCard({ updating }: { updating: boolean }) {
+  return (
+    <div className="testcard">
+      <div className="bars" />
+      <div className="plate">
+        <Logo spinning />
+        <span>{updating ? 'Updating…' : 'Please stand by'}</span>
+      </div>
+    </div>
+  )
 }
 
 type Crop = { iw: number; ih: number; w: number; h: number; x: number; y: number }
@@ -128,7 +158,7 @@ export default function Kid() {
   const [path, setPath] = useState(location.pathname)
   const admin = path.startsWith('/admin')
   // Admin never plays on the TV, so it only listens to the shared state (to start on the playlist the TV is on).
-  const [st, send] = usePlay('main')
+  const [st, send, standBy] = usePlay('main')
 
   const [all, setAll] = useState<Channel[]>([])
   const [loaded, setLoaded] = useState(false)
@@ -923,6 +953,14 @@ export default function Kid() {
             </button>
           )}
 
+          {admin && st.update && (
+            <button className={'upd' + (st.updating ? ' on' : '')} title="A new version is ready. Press to update." onClick={() => api('POST', '/api/update/apply').catch(() => undefined)}>
+              <b className="t">UPDATE</b>
+              <i className="lamp" />
+              <i className="knob" />
+            </button>
+          )}
+
           <div className="panel">
             <div className="tweeter" />
             <div className="chwell" />
@@ -956,6 +994,7 @@ export default function Kid() {
           </div>
         </div>
       </div>
+      {(standBy || st.updating) && <TestCard updating={!!st.updating} />}
     </div>
   )
 }

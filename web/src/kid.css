@@ -112,7 +112,7 @@
 .shell>.vol{left:456px;top:519px;width:352px;height:104px;border-radius:40px;padding:12px;gap:6px;box-shadow:inset 0 10px 18px #000,0 4px 0 #ff8a6b,0 -3px 0 #8e1d0d}
 .shell>.vol:hover{box-shadow:inset 0 10px 18px #000,0 4px 0 #ff8a6b,0 -3px 0 #8e1d0d,0 0 0 5px rgba(255,255,255,.55)}
 .panel>.grille{left:16px;top:312px;width:248px;height:268px;border-radius:30px;padding:18px;background:radial-gradient(circle,#b89d68 0 3.5px,transparent 4.5px) 0 0/23.5px 22.9px content-box content-box,#f5e7c8 border-box;box-shadow:inset 0 0 0 7px #e5d1a6,inset 0 8px 16px rgba(80,40,0,.3),0 3px 0 #fff6dc}
-.tweeter{position:absolute;left:68px;top:26px;width:144px;height:50px;border-radius:25px;padding:9px;background:radial-gradient(circle,#b89d68 0 2.6px,transparent 3.4px) 0 0/15px 15px content-box content-box,#f5e7c8 border-box;box-shadow:inset 0 0 0 5px #e5d1a6,inset 0 5px 10px rgba(80,40,0,.3),0 2px 0 #fff6dc}
+.tweeter{position:absolute;left:16px;top:26px;width:248px;height:50px;border-radius:25px;padding:9px;background:radial-gradient(circle,#b89d68 0 2.6px,transparent 3.4px) 0 0/15px 15px content-box content-box,#f5e7c8 border-box;box-shadow:inset 0 0 0 5px #e5d1a6,inset 0 5px 10px rgba(80,40,0,.3),0 2px 0 #fff6dc}
 .logo{position:absolute;left:50%;top:50%;width:216px;height:180px;transform:translate(-50%,-50%);overflow:visible;filter:drop-shadow(0 6px 6px rgba(74,50,8,.3))}
 .logo .script{font-family:'Yellowtail',cursive}
 .mini{position:absolute;width:30px;height:30px;border-radius:50%;border:0;padding:0;font:700 15px/30px system-ui,sans-serif;text-align:center;cursor:pointer;z-index:2;box-shadow:0 2px 0 rgba(0,0,0,.35)}
@@ -149,6 +149,20 @@
 .switch b.t{top:-14px}
 .switch b.bm{bottom:-14px}
 .switch:hover{filter:brightness(1.12)}
+.upd{position:absolute;left:1122px;top:282px;width:34px;height:62px;border:0;padding:0;border-radius:10px;background:linear-gradient(#2a1a14,#120a08);box-shadow:inset 0 0 0 3px #e2b44a,inset 0 4px 8px #000,0 3px 0 #8a6416,0 5px 8px rgba(0,0,0,.4);cursor:pointer;z-index:6}
+.upd b{position:absolute;left:-6px;right:-6px;top:-14px;text-align:center;font:700 9px/1 system-ui,sans-serif;letter-spacing:.6px;color:#fff3d6;text-shadow:0 1px 0 rgba(0,0,0,.5)}
+.upd .lamp{position:absolute;left:12px;top:9px;width:10px;height:10px;border-radius:50%;background:#5dff7a;box-shadow:0 0 8px 2px rgba(93,255,122,.9);animation:pulse 1.4s ease-in-out infinite}
+.upd .knob{position:absolute;left:6px;top:26px;width:22px;height:24px;border-radius:9px;background:linear-gradient(#fff6dc,#d9c291);box-shadow:0 3px 0 #8a6416,0 5px 6px rgba(0,0,0,.5);transition:transform .15s}
+.upd:hover{filter:brightness(1.12)}
+.upd.on .knob{transform:translateY(5px);box-shadow:0 0 0 #8a6416}
+.upd.on .lamp{background:#ffb703;box-shadow:0 0 8px 2px rgba(255,183,3,.9)}
+.testcard{position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;animation:cardin .35s ease}
+.testcard .bars{position:absolute;inset:0;background:linear-gradient(to right,#c4c4c4 0 14.28%,#c4c400 14.28% 28.57%,#00c4c4 28.57% 42.85%,#00c400 42.85% 57.14%,#c400c4 57.14% 71.42%,#c40000 71.42% 85.71%,#0000c4 85.71%)}
+.testcard .bars::after{content:"";position:absolute;left:0;right:0;bottom:0;height:22%;background:linear-gradient(to right,#00214c 0 18%,#fff 18% 36%,#32006a 36% 54%,#111 54%)}
+.testcard .plate{position:relative;width:min(440px,80vw);height:min(340px,70vh);border-radius:44px;background:#f5e7c8;box-shadow:inset 0 0 0 9px #e5d1a6,0 12px 40px rgba(0,0,0,.5)}
+.testcard .plate span{position:absolute;left:0;right:0;bottom:34px;text-align:center;font:700 30px system-ui,sans-serif;color:#7a4b00}
+.testcard .logo{top:42%}
+@keyframes cardin{from{opacity:0}}
 .strip.e .card.member:not(.current){box-shadow:0 0 0 3px #31d843,0 6px 12px rgba(0,0,0,.5)}
 .strip.e .card:not(.member):not(.current) img{filter:grayscale(.5) brightness(.8)}
 .strip.e .card.member.playing{box-shadow:0 0 0 4px #ffd23f,0 0 18px rgba(255,210,63,.6)}

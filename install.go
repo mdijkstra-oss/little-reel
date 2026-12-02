@@ -18,9 +18,9 @@ var iconSVG []byte
 
 // installLauncher puts the app where a Linux desktop can find it: the binary in ~/.local/bin, the icon, a menu entry
 // and (if there is a Desktop folder) a desktop shortcut. All of it launches `little-reel --kiosk`.
-func installLauncher(dataDir string, port int) error {
+func installLauncher(port int) error {
 	if runtime.GOOS != "linux" {
-		return errors.New("--install only works on Linux (it writes a desktop launcher)")
+		return errors.New("--shortcut only works on Linux (it writes a desktop launcher)")
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -33,14 +33,10 @@ func installLauncher(dataDir string, port int) error {
 	if err := installTo(home, exe, port); err != nil {
 		return err
 	}
-	fmt.Println("Launcher installed. Now downloading the tools it needs (yt-dlp, and ffmpeg and deno if missing)...")
-	tools := &Tools{dir: filepath.Join(dataDir, "bin")}
-	if err := tools.Setup(); err != nil {
-		return fmt.Errorf("the launcher is installed, but downloading the tools failed: %w", err)
-	}
-	fmt.Println("Done. Open \"Little Reel\" from the application menu or the desktop.")
+	fmt.Println("Added Little Reel to the application menu and the desktop. Open it from there.")
+	fmt.Println("The first start downloads the tools it needs (yt-dlp, and ffmpeg and deno if missing).")
 	fmt.Println()
-	fmt.Println("Manage the playlists from any other computer on this network (while Little Reel is running on this one):")
+	fmt.Println("While it runs, other devices on this network can open:")
 	for _, u := range adminURLs(port) {
 		fmt.Println("  " + u)
 	}

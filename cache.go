@@ -127,6 +127,25 @@ func (c *Cache) run(ctx context.Context, j *job, key string, height int, preview
 	}
 }
 
+// CancelAll stops every download, before the program restarts.
+func (c *Cache) CancelAll() {
+	c.mu.Lock()
+	jobs := make([]*job, 0, len(c.jobs))
+	for _, j := range c.jobs {
+		j.cancel()
+		jobs = append(jobs, j)
+	}
+	c.mu.Unlock()
+	deadline := time.After(2 * time.Second)
+	for _, j := range jobs {
+		select {
+		case <-j.done:
+		case <-deadline:
+			return
+		}
+	}
+}
+
 func (c *Cache) running(id string) *job {
 	c.mu.Lock()
 	defer c.mu.Unlock()
