@@ -924,6 +924,7 @@ export default function Kid() {
           )}
 
           <div className="panel">
+            <div className="tweeter" />
             <div className="chwell" />
             <div>
               {ringList.map((c, n) => {

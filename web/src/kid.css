@@ -53,8 +53,8 @@
 .back svg{width:76px;height:48px;transform:scaleX(-1)}
 .panel{position:absolute;left:840px;top:40px;width:280px;height:596px;border-radius:44px;background:#f5e7c8;
  box-shadow:inset 0 0 0 9px #e5d1a6,inset 0 8px 18px rgba(80,40,0,.35),0 4px 0 #ff8a6b,0 -3px 0 #8e1d0d}
-.chwell{position:absolute;left:48px;top:30px;width:184px;height:184px;border-radius:50%;background:#bfa774;box-shadow:inset 0 8px 14px rgba(60,30,0,.55),0 3px 0 #fff6dc}
-.chbtn{position:absolute;left:48px;top:30px;width:184px;height:184px;border-radius:50%;border:0;cursor:pointer;z-index:5;
+.chwell{position:absolute;left:48px;top:96px;width:184px;height:184px;border-radius:50%;background:#bfa774;box-shadow:inset 0 8px 14px rgba(60,30,0,.55),0 3px 0 #fff6dc}
+.chbtn{position:absolute;left:48px;top:96px;width:184px;height:184px;border-radius:50%;border:0;cursor:pointer;z-index:5;
  background:radial-gradient(circle at 35% 25%,#fff 0,var(--c1) 8%,var(--c1) 55%,var(--c2));
  box-shadow:inset 0 8px 0 rgba(255,255,255,.55),inset 0 -12px 0 rgba(0,0,0,.25),0 11px 0 #5a3a12,0 18px 18px rgba(0,0,0,.4);transition:transform .08s,box-shadow .08s}
 .chbtn:active{transform:translateY(9px);box-shadow:inset 0 8px 0 rgba(255,255,255,.55),inset 0 -8px 0 rgba(0,0,0,.25),0 2px 0 #5a3a12}
@@ -62,7 +62,7 @@
 .chbtn svg{filter:drop-shadow(0 4px 0 rgba(0,0,0,.3))}
 #veil{position:absolute;inset:0;z-index:3;display:none;border-radius:64px;background:rgba(20,10,40,.6)}
 .shell.open #veil{display:block}
-.opt{position:absolute;left:88px;top:70px;width:104px;height:104px;border-radius:50%;border:0;cursor:pointer;z-index:4;
+.opt{position:absolute;left:88px;top:136px;width:104px;height:104px;border-radius:50%;border:0;cursor:pointer;z-index:4;
  transform:translate(0,0) scale(.3);opacity:0;pointer-events:none;transition:transform .35s cubic-bezier(.3,1.5,.5,1) var(--dl),opacity .15s var(--dl);
  background:radial-gradient(circle at 35% 25%,#fff 0,var(--c1) 10%,var(--c1) 55%,var(--c2));
  box-shadow:inset 0 6px 0 rgba(255,255,255,.55),inset 0 -8px 0 rgba(0,0,0,.25),0 8px 0 #5a3a12,0 12px 14px rgba(0,0,0,.4)}
@@ -111,7 +111,8 @@
 .hint.on{opacity:1;transform:none}
 .shell>.vol{left:456px;top:519px;width:352px;height:104px;border-radius:40px;padding:12px;gap:6px;box-shadow:inset 0 10px 18px #000,0 4px 0 #ff8a6b,0 -3px 0 #8e1d0d}
 .shell>.vol:hover{box-shadow:inset 0 10px 18px #000,0 4px 0 #ff8a6b,0 -3px 0 #8e1d0d,0 0 0 5px rgba(255,255,255,.55)}
-.panel>.grille{left:16px;top:246px;width:248px;height:334px;border-radius:30px;padding:18px;background:radial-gradient(circle,#b89d68 0 3.5px,transparent 4.5px) 0 0/23.5px 22.9px content-box content-box,#f5e7c8 border-box;box-shadow:inset 0 0 0 7px #e5d1a6,inset 0 8px 16px rgba(80,40,0,.3),0 3px 0 #fff6dc}
+.panel>.grille{left:16px;top:312px;width:248px;height:268px;border-radius:30px;padding:18px;background:radial-gradient(circle,#b89d68 0 3.5px,transparent 4.5px) 0 0/23.5px 22.9px content-box content-box,#f5e7c8 border-box;box-shadow:inset 0 0 0 7px #e5d1a6,inset 0 8px 16px rgba(80,40,0,.3),0 3px 0 #fff6dc}
+.tweeter{position:absolute;left:68px;top:26px;width:144px;height:50px;border-radius:25px;padding:9px;background:radial-gradient(circle,#b89d68 0 2.6px,transparent 3.4px) 0 0/15px 15px content-box content-box,#f5e7c8 border-box;box-shadow:inset 0 0 0 5px #e5d1a6,inset 0 5px 10px rgba(80,40,0,.3),0 2px 0 #fff6dc}
 .logo{position:absolute;left:50%;top:50%;width:216px;height:180px;transform:translate(-50%,-50%);overflow:visible;filter:drop-shadow(0 6px 6px rgba(74,50,8,.3))}
 .logo .script{font-family:'Yellowtail',cursive}
 .mini{position:absolute;width:30px;height:30px;border-radius:50%;border:0;padding:0;font:700 15px/30px system-ui,sans-serif;text-align:center;cursor:pointer;z-index:2;box-shadow:0 2px 0 rgba(0,0,0,.35)}
