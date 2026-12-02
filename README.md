@@ -1,114 +1,88 @@
 # Little Reel
 
-A toy TV for a small child. A big picture button, a tap, and a video plays.
+A toy TV for a small child. One big button, a tap, and a video plays.
 
-It plays a set of YouTube videos you picked yourself: no search, no recommendations, no ads, no shorts, no comments, no way out to the rest of YouTube. Little Reel is one program that runs on a **host**: a laptop, a mini PC, a Raspberry Pi. Any device with a browser on the same network can then be the TV, a remote, or the playlist manager: a tablet, a phone, another computer. The simplest setup is a touchscreen laptop that runs it and shows the TV fullscreen (the "TV laptop").
+It plays only the YouTube videos you picked: no search, no recommendations, no ads, no shorts, no comments, no way out to the rest of YouTube. You build the playlists in a browser, the child just taps.
 
 ![The player](images/player.png)
 
-## What the child sees
+## Install
 
-- **A toy TV on a sky.** Sun and clouds by day, moon and stars at night.
-- **Playlists are round picture buttons.** Tap the big round button and the other playlists fan out around it. Tap one and a random video from it plays. Videos keep playing one after the other; a playlist is played through before any video repeats.
-- **Back and forward** buttons, and a **volume strip** of LEDs from green to red. Tap a segment to set the level.
-- **Tap the screen** to pause, tap again to play.
-- **Hold a finger on the screen** and the video shrinks into a row of every video in the playlist. Swipe sideways, tap one, and it zooms up and plays.
-- **While a video loads,** its thumbnail shows and the reel in the logo spins.
-- No search box, no text, no menus.
-
-| Program list | Playlist buttons |
-| --- | --- |
-| ![Program list](images/program-list.png) | ![Playlist buttons](images/channel-menu.png) |
-
-## What you see: edit mode
-
-Open `/admin`, for example `http://tv-laptop:8080/admin`. It is the same TV, but the screen becomes a playlist manager. The EDIT/PLAY switch on the side of the TV flips between edit mode and normal mode. It only appears in a browser tab that has been in edit mode, never on the fullscreen TV.
-
-![Edit mode, circle menu](images/edit-menu.png)
-
-- **New playlist:** open the circle menu and press the big **+**. It shows a **?** until it has a video, and is discarded if you leave it empty.
-- **Edit a playlist:** press it in the circle menu. Its name is editable above the TV, next to the delete button.
-- **Search:** type a YouTube search, or paste a video, playlist or channel link, in the field under the playlist. Results appear in the top row. A pasted playlist only lists its videos; nothing is added until you add it.
-- **Add, order, remove:** drag a result into the playlist where you want it, drag within the playlist to reorder, drag a card out to remove it. Hovering a card shows its title and a `+`, `✕` or ★ (use as the playlist's icon).
-- **Preview:** click any card to watch it in a small player in the corner.
-
-![Edit mode, playlist](images/edit-playlist.png)
-
-### Any device
-
-The host only serves; the pages run in whatever browser opens them, at `http://<host>:8080`:
-
-- `/?screen` is the TV: it plays the video, with sound. The launcher opens this on the TV laptop; a tablet can open it too.
-- `/` is a remote for the TV. It shows the same thing, muted at first, and next, back, a playlist or pause there happen on the TV.
-- `/admin` is the playlist manager.
-
-Everyone sees the same video. Volume is per device and is never shared.
-
-## Install on the host (Linux)
-
-On the host, in a terminal:
+Little Reel is a single program for Linux. It runs on one machine (the host) and any browser on your network can open it.
 
 ```sh
-mkdir -p ~/little-reel && cd ~/little-reel
 wget https://github.com/mdijkstra-oss/little-reel/releases/latest/download/little-reel-linux-amd64
 chmod +x little-reel-linux-amd64
 ./little-reel-linux-amd64 --install
 ```
 
-On an ARM machine use `little-reel-linux-arm64`. The `--install` step also adds the launcher that opens the TV fullscreen on the host itself; skip it on a headless host (no screen, no browser) and just run `./little-reel-linux-amd64`: it serves, prints the addresses other devices can open, and needs no display.
+Use `little-reel-linux-arm64` on ARM. `--install` copies the program to `~/.local/bin`, adds **Little Reel** to the application menu and the desktop, and downloads what it needs (yt-dlp, plus ffmpeg and deno if missing). No root needed.
 
-This puts the program in `~/.local/bin`, adds **Little Reel** to the application menu and the desktop, and downloads the tools it needs (yt-dlp, and ffmpeg and deno if they are missing) with progress shown in the terminal. It needs no root and internet access. Opening **Little Reel** starts the server and a fullscreen browser (Firefox, Brave, Chromium, Chrome, Vivaldi or Edge) on the TV page; closing the browser quits the app. To close it from the keyboard press **Ctrl+Alt+Q** (or Alt+F4); F5 reloads. Changes made in edit mode show up on the TV by themselves. It does not start at boot.
+Opening **Little Reel** starts the server and a fullscreen browser (Firefox, Brave, Chromium, Chrome, Vivaldi or Edge) showing the TV. Quit with **Ctrl+Alt+Q** or Alt+F4. Without a screen, skip `--install` and run `./little-reel-linux-amd64`; it only serves.
 
-If it does not open, run `~/.local/bin/little-reel --kiosk` in a terminal to see why. The same output is saved in `~/.config/little-reel/little-reel.log`, and a failure shows a desktop notification.
+On start it prints the addresses to open from other devices, for example `http://tv-laptop.local:8080/admin`. If the launcher does not open, run `~/.local/bin/little-reel --kiosk` in a terminal; the output is also in `~/.config/little-reel/little-reel.log`.
 
-At the end, the installer prints the addresses other devices can use, for example `http://tv-laptop.local:8080/admin` (the hostname with `.local`, or the IP address). They work while Little Reel is running on the host.
+## Pages
 
-## Run it on your own machine
+| Address | |
+| --- | --- |
+| `/?screen` | The TV. Plays the video, with sound. The launcher opens this. |
+| `/` | A remote. Shows the same video, muted at first; next, back, playlist and pause act on the TV. |
+| `/admin` | Edit mode: manage the playlists. |
+
+Everyone sees the same video. Volume is per device. There is no login, so anyone on the network can open `/admin`.
+
+## The TV
+
+- Tap the big round button and the playlists fan out around it. Tap one and it plays, videos after each other, every video once before any repeats.
+- Back and forward buttons, and an LED volume strip: tap a segment to set the level.
+- Tap the screen to pause and play.
+- Hold a finger on the screen to see every video in the playlist as a row. Swipe, tap one, it plays.
+
+| Program list | Playlist buttons |
+| --- | --- |
+| ![Program list](images/program-list.png) | ![Playlist buttons](images/channel-menu.png) |
+
+## Edit mode
+
+Open `/admin`. It is the same TV, but the screen becomes a playlist manager; the EDIT/PLAY switch on the side flips back.
+
+![Edit mode](images/edit-playlist.png)
+
+- **New playlist:** press the big **+** in the circle menu. Empty playlists are not kept.
+- **Rename or delete:** open the playlist; the name is above the TV.
+- **Add videos:** type a YouTube search, or paste a video, playlist or channel link. Drag a result into the playlist.
+- **Reorder or remove:** drag within the playlist, or drag a card out.
+- **Playlist icon:** hover a card and press the star.
+- **Preview:** click a card to watch it in a small player.
+
+## Running from source
 
 ```sh
-make build && ./little-reel      # open http://localhost:8080, add /admin for edit mode
-make dev                         # live reload: web on :5180, Go on :8081
-make linux                       # dist/little-reel-linux-amd64
+make build && ./little-reel   # http://localhost:8080
+make dev                      # live reload
+make linux                    # dist/little-reel-linux-amd64
 ```
 
-Building needs Go 1.26+ and Node.
+Needs Go 1.26+ and Node.
 
 | Flag | Default | |
 | --- | --- | --- |
 | `-port` | 8080 | HTTP port |
-| `-data` | user config dir | database, thumbnails, downloaded tools, browser profile |
-| `-cache` | user cache dir | video cache |
-| `-cache-gb` | 3 | size cap of the video cache |
-| `-kiosk` | off | serve and open the browser fullscreen on the TV page |
-| `-install` | off | install the desktop launcher (Linux) and exit |
+| `-data` | user config dir | database, thumbnails, tools, browser profile |
+| `-cache` | user cache dir | downloaded videos |
+| `-cache-gb` | 3 | cache size limit |
+| `-kiosk` | | serve and open the fullscreen browser |
+| `-install` | | install the launcher (Linux) and exit |
 
-`LITTLE_REEL_BROWSER` sets the browser used by `-kiosk`.
-
-Data lives in `~/Library/Application Support/little-reel` and `~/Library/Caches/little-reel` on macOS, and `~/.config/little-reel` and `~/.cache/little-reel` on Linux.
+`LITTLE_REEL_BROWSER` sets the browser for `-kiosk`.
 
 ## How it works
 
-- One Go binary serves the React app (embedded), a REST API, live state and the videos. State is in SQLite.
-- yt-dlp downloads the videos. The app fetches its own copy, and ffmpeg and deno if needed, and keeps yt-dlp up to date.
-- A video starts playing while it is still downloading, so it starts within seconds however long it is. Played videos are cached (3GB). The next video is fetched while one plays.
-- Black bars baked into a video are detected and cropped away in the player.
+One Go binary serves the embedded React app, a small REST API and live state over server-sent events; playlists are in SQLite. yt-dlp downloads the videos and a video starts playing while it is still downloading. Played videos are cached and the next one is fetched in advance. Black bars baked into a video are detected and cropped in the player.
 
-```
-main.go api.go        server, REST and live state
-playback.go           the shared TV: next, back, prefetch
-ytdlp.go tools.go     yt-dlp, ffmpeg, deno
-cache.go crop.go      video cache, previews, black-bar detection
-store.go              SQLite
-kiosk.go install.go   --kiosk and --install
-web/src               the React app
-```
-
-## Notes
-
-- There is no login. Anyone on your network can open `/admin`.
-- Downloading YouTube videos is against YouTube's terms. This is for personal, local use.
-- If videos stop downloading, restart the app: it updates yt-dlp on start.
+Downloading YouTube videos is against YouTube's terms; this is meant for personal, local use. If downloads stop working, restart the app so it updates yt-dlp.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The bundled script font (Yellowtail) is Apache 2.0, with its licence in `web/src/fonts`. yt-dlp, ffmpeg and deno are downloaded when the app runs and keep their own licences.
+MIT, see [LICENSE](LICENSE). The script font (Yellowtail) is Apache 2.0, licence in `web/src/fonts`. yt-dlp, ffmpeg and deno are downloaded at run time under their own licences.
