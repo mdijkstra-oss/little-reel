@@ -34,6 +34,7 @@ type Session struct {
 	st     PlayState
 	hist   []histItem
 	recent map[int64][]string
+	played map[int64]map[string]bool
 	next   *histItem
 	subs   map[chan PlayState]struct{}
 	idle   time.Time
@@ -49,7 +50,7 @@ type Hub struct {
 }
 
 func newSession(st PlayState) *Session {
-	return &Session{st: st, recent: map[int64][]string{}, subs: map[chan PlayState]struct{}{}, idle: time.Now()}
+	return &Session{st: st, recent: map[int64][]string{}, played: map[int64]map[string]bool{}, subs: map[chan PlayState]struct{}{}, idle: time.Now()}
 }
 
 func NewHub(store *Store, cache *Cache, tools *Tools) *Hub {
@@ -187,35 +188,39 @@ func (h *Hub) firstChannel() (int64, bool) {
 	return 0, false
 }
 
-// pick chooses a random video of the channel, avoiding the last few played.
+// pick chooses a random video of the channel that has not been played yet in this session, so a playlist is
+// worked through before anything repeats. When all are played the round starts over, without opening on
+// one of the last few.
 func (h *Hub) pick(s *Session, ch int64, not string) (string, bool) {
 	vs, err := h.store.Videos(ch)
 	if err != nil || len(vs) == 0 {
 		return "", false
 	}
-	rec := s.recent[ch]
-	n := min(3, len(vs)-1)
-	avoid := map[string]bool{not: not != ""}
-	for _, id := range rec[max(0, len(rec)-n):] {
-		avoid[id] = true
-	}
-	var pool []string
-	for _, v := range vs {
-		if !avoid[v.ID] {
-			pool = append(pool, v.ID)
-		}
-	}
-	if len(pool) == 0 {
+	pool := func() []string {
+		var p []string
 		for _, v := range vs {
-			if v.ID != not {
-				pool = append(pool, v.ID)
+			if v.ID != not && !s.played[ch][v.ID] {
+				p = append(p, v.ID)
 			}
 		}
+		return p
 	}
-	if len(pool) == 0 {
-		pool = []string{vs[0].ID}
+	p := pool()
+	if len(p) == 0 {
+		s.played[ch] = map[string]bool{}
+		rec := s.recent[ch]
+		for _, id := range rec[max(0, len(rec)-min(3, len(vs)-1)):] {
+			s.played[ch][id] = true
+		}
+		if p = pool(); len(p) == 0 {
+			s.played[ch] = map[string]bool{}
+			p = pool()
+		}
 	}
-	return pool[rand.Intn(len(pool))], true
+	if len(p) == 0 {
+		p = []string{vs[0].ID}
+	}
+	return p[rand.Intn(len(p))], true
 }
 
 func (h *Hub) playRandom(s *Session, ch int64) {
@@ -245,6 +250,10 @@ func (h *Hub) play(s *Session, ch int64, id string, push bool) {
 			s.hist = s.hist[1:]
 		}
 	}
+	if s.played[ch] == nil {
+		s.played[ch] = map[string]bool{}
+	}
+	s.played[ch][id] = true
 	s.recent[ch] = append(s.recent[ch], id)
 	if len(s.recent[ch]) > 10 {
 		s.recent[ch] = s.recent[ch][1:]
