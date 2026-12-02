@@ -52,6 +52,10 @@ func NewCache(dir string, max int64, tools *Tools) *Cache {
 	for _, p := range old {
 		os.Remove(p)
 	}
+	crops, _ := filepath.Glob(filepath.Join(dir, "*.crop")) // detection is redone with the current rules
+	for _, p := range crops {
+		os.Remove(p)
+	}
 	c := &Cache{dir: dir, tmp: tmp, previews: previews, max: max, tools: tools, jobs: map[string]*job{}}
 	go func() {
 		for range time.Tick(10 * time.Minute) {

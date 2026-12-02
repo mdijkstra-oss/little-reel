@@ -64,7 +64,20 @@ func (t *Tools) DetectCropLive(path string) (Crop, error) {
 	return t.detectCrop(path, []float64{1, 4, 7})
 }
 
+// detectCrop tries strict black first. Only when that finds no bars does it accept dim ones (old or recompressed
+// video whose bars reach luma ~31); the loose limit alone would cut into dark scenes.
 func (t *Tools) detectCrop(path string, offsets []float64) (Crop, error) {
+	var c Crop
+	for _, limit := range []int{24, 40} {
+		var err error
+		if c, err = t.detectCropAt(path, offsets, limit); err != nil || c.W != c.IW || c.H != c.IH {
+			return c, err
+		}
+	}
+	return c, nil
+}
+
+func (t *Tools) detectCropAt(path string, offsets []float64, limit int) (Crop, error) {
 	iw, ih, _, err := t.probe(path)
 	if err != nil {
 		return Crop{}, err
@@ -73,7 +86,7 @@ func (t *Tools) detectCrop(path string, offsets []float64) (Crop, error) {
 	left, top, right, bottom := iw, ih, 0, 0
 	for _, ss := range offsets {
 		out, _ := exec.Command(t.Ffmpeg, "-hide_banner", "-ss", fmt.Sprintf("%.2f", ss), "-i", path, "-t", "2",
-			"-vf", "cropdetect=limit=24:round=2:reset=0", "-an", "-f", "null", "-").CombinedOutput()
+			"-vf", fmt.Sprintf("cropdetect=limit=%d:round=2:reset=0", limit), "-an", "-f", "null", "-").CombinedOutput()
 		m := cropRe.FindAllSubmatch(out, -1)
 		if len(m) == 0 {
 			continue
