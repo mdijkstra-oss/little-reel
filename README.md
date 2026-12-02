@@ -2,14 +2,14 @@
 
 A toy TV for a small child. A big picture button, a tap, and a video plays.
 
-It plays a set of YouTube videos you picked yourself: no search, no recommendations, no ads, no shorts, no comments, no way out to the rest of YouTube. You build the playlists on your own computer; the laptop the TV runs on (the "TV laptop") only plays them.
+It plays a set of YouTube videos you picked yourself: no search, no recommendations, no ads, no shorts, no comments, no way out to the rest of YouTube. Little Reel is one program that runs on a **host**: a laptop, a mini PC, a Raspberry Pi. Any device with a browser on the same network can then be the TV, a remote, or the playlist manager: a tablet, a phone, another computer. The simplest setup is a touchscreen laptop that runs it and shows the TV fullscreen (the "TV laptop").
 
 ![The player](images/player.png)
 
 ## What the child sees
 
 - **A toy TV on a sky.** Sun and clouds by day, moon and stars at night.
-- **Playlists are round picture buttons.** Tap the big round button and the other playlists fan out around it. Tap one and a random video from it plays. Videos keep playing one after the other, never repeating the last few.
+- **Playlists are round picture buttons.** Tap the big round button and the other playlists fan out around it. Tap one and a random video from it plays. Videos keep playing one after the other; a playlist is played through before any video repeats.
 - **Back and forward** buttons, and a **volume strip** of LEDs from green to red. Tap a segment to set the level.
 - **Tap the screen** to pause, tap again to play.
 - **Hold a finger on the screen** and the video shrinks into a row of every video in the playlist. Swipe sideways, tap one, and it zooms up and plays.
@@ -22,7 +22,7 @@ It plays a set of YouTube videos you picked yourself: no search, no recommendati
 
 ## What you see: edit mode
 
-Open `/admin`, for example `http://tv-laptop:8080/admin`. It is the same TV, but the screen becomes a playlist manager. The EDIT/PLAY switch on the side of the TV flips between edit mode and normal mode. It only appears in a browser tab that has been in edit mode, never on the TV laptop.
+Open `/admin`, for example `http://tv-laptop:8080/admin`. It is the same TV, but the screen becomes a playlist manager. The EDIT/PLAY switch on the side of the TV flips between edit mode and normal mode. It only appears in a browser tab that has been in edit mode, never on the fullscreen TV.
 
 ![Edit mode, circle menu](images/edit-menu.png)
 
@@ -34,13 +34,19 @@ Open `/admin`, for example `http://tv-laptop:8080/admin`. It is the same TV, but
 
 ![Edit mode, playlist](images/edit-playlist.png)
 
-### Remote control
+### Any device
 
-Any other page on `/` is a remote for the TV. It shows the same thing, muted at first, and next, back, a playlist or pause there happen on the TV. The TV laptop opens `/?screen` (the launcher does this), which is the page that plays with sound. Volume is per device and is never shared.
+The host only serves; the pages run in whatever browser opens them, at `http://<host>:8080`:
 
-## Install on the TV laptop (Linux Mint)
+- `/?screen` is the TV: it plays the video, with sound. The launcher opens this on the TV laptop; a tablet can open it too.
+- `/` is a remote for the TV. It shows the same thing, muted at first, and next, back, a playlist or pause there happen on the TV.
+- `/admin` is the playlist manager.
 
-On the TV laptop, in a terminal:
+Everyone sees the same video. Volume is per device and is never shared.
+
+## Install on the host (Linux)
+
+On the host, in a terminal:
 
 ```sh
 mkdir -p ~/little-reel && cd ~/little-reel
@@ -49,13 +55,13 @@ chmod +x little-reel-linux-amd64
 ./little-reel-linux-amd64 --install
 ```
 
-On an ARM machine use `little-reel-linux-arm64`.
+On an ARM machine use `little-reel-linux-arm64`. The `--install` step also adds the launcher that opens the TV fullscreen on the host itself; skip it if the host only serves other devices and run `./little-reel-linux-amd64` instead.
 
 This puts the program in `~/.local/bin`, adds **Little Reel** to the application menu and the desktop, and downloads the tools it needs (yt-dlp, and ffmpeg and deno if they are missing) with progress shown in the terminal. It needs no root and internet access. Opening **Little Reel** starts the server and a fullscreen browser (Firefox, Brave, Chromium, Chrome, Vivaldi or Edge) on the TV page; closing the browser quits the app. To close it from the keyboard press **Ctrl+Alt+Q** (or Alt+F4); F5 reloads. Changes made in edit mode show up on the TV by themselves. It does not start at boot.
 
 If it does not open, run `~/.local/bin/little-reel --kiosk` in a terminal to see why. The same output is saved in `~/.config/little-reel/little-reel.log`, and a failure shows a desktop notification.
 
-At the end, the installer prints the addresses for managing the playlists from your own computer, for example `http://tv-laptop.local:8080/admin` (the hostname with `.local`, or the IP address). They work while Little Reel is running on the TV laptop.
+At the end, the installer prints the addresses other devices can use, for example `http://tv-laptop.local:8080/admin` (the hostname with `.local`, or the IP address). They work while Little Reel is running on the host.
 
 ## Run it on your own machine
 
