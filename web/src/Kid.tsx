@@ -817,7 +817,10 @@ export default function Kid() {
 
       <div id="stage" style={{ transform: stageT }}>
         <div className={'shell' + (open ? ' open' : '')}>
-          <div className="bezel">
+          <div
+            className="bezel"
+            style={{ left: 40 + (BOX.w - box.w) / 2, top: 40 + (BOX.h - box.h) / 2, width: box.w + 48, height: box.h + 48 }}
+          >
             <div
               className={'screen' + (pressing ? ' pressing' : '')}
               ref={screenRef}
