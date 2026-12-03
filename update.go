@@ -37,6 +37,7 @@ type Updater struct {
 	base     string
 	onChange func()
 	mu       sync.Mutex
+	checkMu  sync.Mutex
 	ready    bool
 	applying bool
 }
@@ -127,6 +128,8 @@ func stagedWaiting(exe string) bool {
 }
 
 func (u *Updater) Check() error {
+	u.checkMu.Lock()
+	defer u.checkMu.Unlock()
 	mine, ok := builtAt()
 	if !ok {
 		return nil

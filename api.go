@@ -49,6 +49,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/state", s.state)
 	mux.HandleFunc("POST /api/control", s.control)
 	mux.HandleFunc("POST /api/quit", s.quitKiosk)
+	mux.HandleFunc("POST /api/update/check", s.checkUpdate)
 	mux.HandleFunc("POST /api/update/apply", s.applyUpdate)
 	mux.HandleFunc("GET /favicon.svg", favicon)
 	mux.HandleFunc("GET /api/resolve", s.resolve)
@@ -532,6 +533,20 @@ func (s *Server) quitKiosk(w http.ResponseWriter, r *http.Request) {
 func favicon(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "image/svg+xml")
 	w.Write(iconSVG)
+}
+
+// checkUpdate looks for a newer release now, and downloads it if there is one.
+func (s *Server) checkUpdate(w http.ResponseWriter, r *http.Request) {
+	if s.updater == nil {
+		http.NotFound(w, r)
+		return
+	}
+	if err := s.updater.Check(); err != nil {
+		fail(w, http.StatusBadGateway, err)
+		return
+	}
+	ready, _ := s.updater.State()
+	json.NewEncoder(w).Encode(map[string]bool{"ready": ready})
 }
 
 // applyUpdate restarts into the downloaded update. It answers first; the restart follows a moment later.

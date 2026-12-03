@@ -191,6 +191,7 @@ export default function Kid() {
   const [browseCur, setBrowseCur] = useState<Video | null>(null)
   const [zoomFrom, setZoomFrom] = useState<{ x: number; y: number } | null>(null)
   const [pressing, setPressing] = useState(false)
+  const [updCheck, setUpdCheck] = useState<'idle' | 'busy' | 'none' | 'fail'>('idle')
   const [hint, setHint] = useState({ text: '', on: false })
   const [editing, setEditing] = useState<number | null>(null)
   const [playlist, setPlaylist] = useState<Video[]>([])
@@ -548,6 +549,21 @@ export default function Kid() {
         .finally(() => { creating.current = null })
     }
     return creating.current
+  }
+
+  const pressUpdate = async () => {
+    if (st.update) return api('POST', '/api/update/apply').catch(() => undefined)
+    if (updCheck === 'busy') return
+    setUpdCheck('busy')
+    let next: 'none' | 'fail' | 'idle' = 'none'
+    try {
+      const r = await api<{ ready: boolean }>('POST', '/api/update/check')
+      if (r.ready) next = 'idle'
+    } catch {
+      next = 'fail'
+    }
+    setUpdCheck(next)
+    if (next !== 'idle') setTimeout(() => setUpdCheck('idle'), 2500)
   }
 
   const commitName = async () => {
@@ -975,9 +991,13 @@ export default function Kid() {
             </button>
           )}
 
-          {admin && st.update && (
-            <button className={'upd' + (st.updating ? ' on' : '')} title="A new version is ready. Press to update." onClick={() => api('POST', '/api/update/apply').catch(() => undefined)}>
-              <b className="t">UPDATE</b>
+          {admin && (
+            <button
+              className={'upd' + (st.updating || updCheck === 'busy' ? ' on' : st.update ? ' ready' : '')}
+              title={st.update ? 'A new version is ready. Press to update.' : 'Check for a new version'}
+              onClick={pressUpdate}
+            >
+              <b className="t">{st.update ? 'UPDATE' : { idle: 'CHECK', busy: 'CHECKING', none: 'UP TO DATE', fail: 'NO LUCK' }[updCheck]}</b>
               <i className="lamp" />
               <i className="knob" />
             </button>
