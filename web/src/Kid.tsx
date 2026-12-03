@@ -65,18 +65,30 @@ const CARD_SCALE = CARD.w / BOX.w
 const CARD_Y = (BOX.h - CARD.h) / 2
 
 // Zooms to the real picture of videos with black bars baked in. undefined = not known yet: stay hidden.
-function videoStyle(crop: Crop | null | undefined): React.CSSProperties {
+function videoStyle(crop: Crop | null | undefined, box: Box): React.CSSProperties {
   if (crop === undefined) return { opacity: 0 }
-  if (!crop || (crop.w === crop.iw && crop.h === crop.ih)) return {}
-  const s = Math.min(BOX.w / crop.w, BOX.h / crop.h)
+  if (!crop || (crop.w === crop.iw && crop.h === crop.ih && box === BOX)) return {}
+  const s = Math.min(box.w / crop.w, box.h / crop.h)
   return {
     inset: 'auto',
     objectFit: 'fill',
     width: crop.iw * s,
     height: crop.ih * s,
-    left: (BOX.w - crop.w * s) / 2 - crop.x * s,
-    top: (BOX.h - crop.h * s) / 2 - crop.y * s,
+    left: (box.w - crop.w * s) / 2 - crop.x * s,
+    top: (box.h - crop.h * s) / 2 - crop.y * s,
+    transition: 'width .55s ' + MORPH + ', height .55s ' + MORPH + ', left .55s ' + MORPH + ', top .55s ' + MORPH,
   }
+}
+
+type Box = { w: number; h: number }
+const MORPH = 'cubic-bezier(.3,1.25,.5,1)'
+
+// The glass takes the shape of the real picture: 4:3 for old cartoons, wider for cinema. Near 16:9 stays put.
+function screenBox(crop: Crop | null | undefined): Box {
+  if (!crop || crop.w <= 0 || crop.h <= 0) return BOX
+  const r = Math.min(2.4, Math.max(0.75, crop.w / crop.h))
+  if (Math.abs(r / (BOX.w / BOX.h) - 1) < 0.03) return BOX
+  return r >= BOX.w / BOX.h ? { w: BOX.w, h: Math.round(BOX.w / r) } : { w: Math.round(BOX.h * r), h: BOX.h }
 }
 
 // While a video loads: its thumbnail, slightly dimmed, with bouncing dots. Fades out once it plays.
@@ -328,7 +340,7 @@ export default function Kid() {
     const v = vref.current
     if (!v) return
     v.muted = level < 0
-    if (level >= 0) v.volume = (level + 1) / 7
+    if (level >= 0) v.volume = ((level + 1) / 7) ** 2
   }, [level, st.seq, st.video])
 
   useEffect(() => {
@@ -362,6 +374,7 @@ export default function Kid() {
   }, [st.channel])
 
   const loading = !admin && !!st.video && (tuning || crop === undefined)
+  const box = !admin && st.video && !loading && !browse && !zoomFrom ? screenBox(crop) : BOX
   const showPlay = !admin && (!st.video || st.paused || blocked) && !browse
 
   const act = {
@@ -538,7 +551,15 @@ export default function Kid() {
   }
 
   const commitName = async () => {
-    if (isDraft) return
+    if (isDraft) {
+      // Naming a fresh playlist is a good first search.
+      const n = nameDraft.trim()
+      if (n && !q.trim() && !results.length) {
+        setQ(n)
+        runSearch(n)
+      }
+      return
+    }
     const c = all.find((x) => x.id === editing)
     const n = nameDraft.trim()
     if (!c) return
@@ -616,8 +637,8 @@ export default function Kid() {
     loadChannels()
   }
 
-  const runSearch = async () => {
-    const text = q.trim()
+  const runSearch = async (override?: string) => {
+    const text = (override ?? q).trim()
     if (!text) return
     setSearching(true)
     setSearchErr('')
@@ -784,6 +805,7 @@ export default function Kid() {
             <div
               className={'screen' + (pressing ? ' pressing' : '')}
               ref={screenRef}
+              style={{ width: box.w, height: box.h }}
               onPointerDown={onScreenDown}
               onPointerMove={onScreenMove}
               onPointerUp={onScreenUp}
@@ -811,7 +833,7 @@ export default function Kid() {
                       src={'/api/videos/' + st.video + '/stream'}
                       autoPlay
                       playsInline
-                      style={videoStyle(crop)}
+                      style={videoStyle(crop, box)}
                       onCanPlay={(e) => !st.paused && e.currentTarget.paused && e.currentTarget.play().catch(() => setBlocked(true))}
                       onPlaying={() => {
                         errors.current = 0
@@ -891,7 +913,7 @@ export default function Kid() {
                   <div className="tvsearch">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4a2c00" strokeWidth="3" strokeLinecap="round"><circle cx="10" cy="10" r="6.5" /><path d="M15 15l6 6" /></svg>
                     <input value={q} placeholder="Search YouTube or paste a link" onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && runSearch()} />
-                    <button onClick={runSearch} disabled={searching}>{searching ? <span className="spin" /> : 'Go'}</button>
+                    <button onClick={() => runSearch()} disabled={searching}>{searching ? <span className="spin" /> : 'Go'}</button>
                     {fromUrl && results.length > 1 && <button className="all" onClick={addAll} disabled={searching}>Add all {results.length}</button>}
                   </div>
                   <div className={'hint e' + (hint.on || searchErr ? ' on' : '')}>{searchErr || hint.text}</div>
