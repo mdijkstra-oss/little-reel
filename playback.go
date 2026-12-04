@@ -18,13 +18,18 @@ type PlayState struct {
 	Video   string `json:"video"`
 	Paused  bool   `json:"paused"`
 	Seq     int    `json:"seq"`
+	// Dim is how far the brightness dial is turned down, 0 (full) to 1. It belongs to the TV, so every page shows it.
+	Dim float64 `json:"dim"`
+	// Vol is the shared volume level, 0 to 6. Nil until someone sets it, so pages fall back to their default.
+	Vol *int `json:"vol,omitempty"`
 }
 
 type Cmd struct {
-	Cmd     string `json:"cmd"`
-	Channel int64  `json:"channel"`
-	Video   string `json:"video"`
-	Seq     int    `json:"seq"`
+	Cmd     string  `json:"cmd"`
+	Channel int64   `json:"channel"`
+	Video   string  `json:"video"`
+	Seq     int     `json:"seq"`
+	Value   float64 `json:"value"`
 }
 
 // Session is one independent TV. "main" is the shared one; admin pages get a private copy.
@@ -137,7 +142,7 @@ func (h *Hub) Do(id string, c Cmd) PlayState {
 	case "channel":
 		if !h.tune(s, c.Channel) && c.Channel != 0 {
 			// An empty channel can still be selected, so videos can be added to it.
-			s.st = PlayState{On: true, Channel: c.Channel, Seq: s.st.Seq + 1}
+			s.st = PlayState{On: true, Channel: c.Channel, Seq: s.st.Seq + 1, Dim: s.st.Dim, Vol: s.st.Vol}
 			s.publishLocked()
 		}
 	case "video":
@@ -156,6 +161,13 @@ func (h *Hub) Do(id string, c Cmd) PlayState {
 		}
 	case "back":
 		h.advance(s, -1)
+	case "dim":
+		s.st.Dim = min(1, max(0, c.Value))
+		s.publishLocked()
+	case "volume":
+		v := min(6, max(0, int(c.Value)))
+		s.st.Vol = &v
+		s.publishLocked()
 	case "pause", "resume":
 		if want := c.Cmd == "pause"; s.st.On && s.st.Paused != want {
 			s.st.Paused = want
@@ -188,7 +200,14 @@ func (h *Hub) restore() {
 		return
 	}
 	var st PlayState
-	if json.Unmarshal(b, &st) != nil || !st.On || !idRe.MatchString(st.Video) {
+	if json.Unmarshal(b, &st) != nil {
+		return
+	}
+	main := h.session("main")
+	main.mu.Lock()
+	main.st.Dim, main.st.Vol = st.Dim, st.Vol
+	main.mu.Unlock()
+	if !st.On || !idRe.MatchString(st.Video) {
 		return
 	}
 	vs, err := h.store.Videos(st.Channel)
@@ -283,7 +302,7 @@ func (h *Hub) advance(s *Session, d int) {
 }
 
 func (h *Hub) play(s *Session, ch int64, id string) {
-	s.st = PlayState{On: true, Channel: ch, Video: id, Paused: false, Seq: s.st.Seq + 1}
+	s.st = PlayState{On: true, Channel: ch, Video: id, Paused: false, Seq: s.st.Seq + 1, Dim: s.st.Dim, Vol: s.st.Vol}
 	// Long videos start within seconds anyway; prefetching them would download hours of video.
 	if nid, ok := h.step(s, ch, id, 1); ok && nid != id && h.tools.Ready() && h.store.Duration(nid) <= 30*60 {
 		h.cache.Prefetch(nid)
@@ -320,7 +339,7 @@ func (h *Hub) ChannelGone(id int64) {
 			if ch, ok := h.firstChannel(); ok {
 				h.tune(s, ch)
 			} else {
-				s.st = PlayState{Seq: s.st.Seq + 1}
+				s.st = PlayState{Seq: s.st.Seq + 1, Dim: s.st.Dim, Vol: s.st.Vol}
 				s.publishLocked()
 			}
 			if s == h.sessions["main"] {

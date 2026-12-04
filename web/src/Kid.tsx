@@ -46,7 +46,7 @@ const paintSky = (el: HTMLElement, t: number) => {
   el.style.setProperty('--stars', String(clamp((t - 0.55) / 0.45)))
 }
 
-type Play = { on: boolean; channel: number; video: string; paused: boolean; seq: number; lib?: number; boot?: string; update?: boolean; updating?: boolean }
+type Play = { on: boolean; channel: number; video: string; paused: boolean; seq: number; dim?: number; vol?: number; lib?: number; boot?: string; update?: boolean; updating?: boolean }
 const OFF: Play = { on: false, channel: 0, video: '', paused: false, seq: 0 }
 
 function usePlay(session: string) {
@@ -209,14 +209,11 @@ export default function Kid() {
   const [loaded, setLoaded] = useState(false)
   const [tuning, setTuning] = useState(false)
   const [open, setOpen] = useState(false)
-  // Volume is per device and remembered. -1 is muted: a remote starts muted the first time, the ?screen page never is.
-  const [level, setLevel] = useState<number>(() => {
-    const saved = localStorage.getItem('lr-volume')
-    if (saved !== null && !Number.isNaN(+saved)) return screen && +saved < 0 ? 4 : Math.max(-1, Math.min(6, +saved))
-    return screen ? 4 : -1
-  })
+  // The volume level is TV state, shared by every page. Mute stays per device: a remote starts muted the first
+  // time so only the TV plays sound, and the ?screen page is never muted.
+  const [muted, setMuted] = useState(() => !screen && (localStorage.getItem('lr-muted') ?? '1') === '1')
   const kidRef = useRef<HTMLDivElement>(null)
-  const [bright, setBright] = useState(() => clamp(Number(localStorage.getItem('lr-bright') ?? 1) || 0))
+  const [dragBright, setDragBright] = useState<number | null>(null)
   const [scale, setScale] = useState(1)
   const [crop, setCrop] = useState<Crop | null | undefined>(undefined)
   const [blocked, setBlocked] = useState(false)
@@ -373,15 +370,34 @@ export default function Kid() {
     }
   }, [focusName, editing])
 
-  useEffect(() => localStorage.setItem('lr-volume', String(level)), [level])
-  useEffect(() => localStorage.setItem('lr-bright', String(bright)), [bright])
-  const dialDrag = useRef<{ y: number; b: number } | null>(null)
+  useEffect(() => localStorage.setItem('lr-muted', muted ? '1' : '0'), [muted])
+  const shared = st.vol ?? 4
+  const level = muted ? -1 : shared
+  // Brightness is TV state, so every page on the session follows the dial. While dragging, the local value
+  // leads and is sent at most every 80ms; it gives way to the server's value once that has caught up.
+  const bright = dragBright ?? 1 - (st.dim ?? 0)
+  const dialDrag = useRef<{ y: number; b: number; sent: number } | null>(null)
+  const sendBright = (b: number) => send({ cmd: 'dim', value: 1 - b })
+  useEffect(() => {
+    if (!dialDrag.current) setDragBright(null)
+  }, [st.dim])
   // A thumbwheel seen edge-on: drag up to brighten, down to darken. 180px of travel covers the whole range.
   const turnDial = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = dialDrag.current
     if (e.type === 'pointerdown') {
       e.currentTarget.setPointerCapture(e.pointerId)
-      dialDrag.current = { y: e.clientY, b: bright }
-    } else if (dialDrag.current) setBright(clamp(dialDrag.current.b + (dialDrag.current.y - e.clientY) / (180 * scale)))
+      dialDrag.current = { y: e.clientY, b: bright, sent: 0 }
+    } else if (d) {
+      const b = clamp(d.b + (d.y - e.clientY) / (180 * scale))
+      setDragBright(b)
+      if (e.type === 'pointerup' || e.type === 'pointercancel') {
+        dialDrag.current = null
+        sendBright(b)
+      } else if (Date.now() - d.sent > 80) {
+        d.sent = Date.now()
+        sendBright(b)
+      }
+    }
   }
 
   useEffect(() => {
@@ -538,7 +554,9 @@ export default function Kid() {
     const r = volRef.current!.getBoundingClientRect()
     const i = Math.max(0, Math.min(6, Math.floor(((e.clientX - r.left) / r.width) * 7)))
     // Tapping the lowest segment again mutes (and unmutes); the ?screen page has no mute.
-    setLevel(!screen && i === 0 && level === 0 ? -1 : i)
+    if (!screen && i === 0 && level === 0) return setMuted(true)
+    setMuted(false)
+    if (i !== shared) send({ cmd: 'volume', value: i })
   }
 
   const toggleMenu = () => {
@@ -874,8 +892,8 @@ export default function Kid() {
           style={{ '--b': bright } as React.CSSProperties}
           onPointerDown={turnDial}
           onPointerMove={turnDial}
-          onPointerUp={() => (dialDrag.current = null)}
-          onPointerCancel={() => (dialDrag.current = null)}
+          onPointerUp={turnDial}
+          onPointerCancel={turnDial}
         />
         <div className={'shell' + (open ? ' open' : '') + (dead ? ' dead' : '')}>
           <div
