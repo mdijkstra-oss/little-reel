@@ -375,12 +375,13 @@ export default function Kid() {
 
   useEffect(() => localStorage.setItem('lr-volume', String(level)), [level])
   useEffect(() => localStorage.setItem('lr-bright', String(bright)), [bright])
+  const dialDrag = useRef<{ y: number; b: number } | null>(null)
+  // A thumbwheel seen edge-on: drag up to brighten, down to darken. 180px of travel covers the whole range.
   const turnDial = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.type === 'pointermove' && !e.currentTarget.hasPointerCapture(e.pointerId)) return
-    const r = e.currentTarget.getBoundingClientRect()
-    const deg = (Math.atan2(e.clientX - (r.left + r.width / 2), r.top + r.height / 2 - e.clientY) * 180) / Math.PI
-    // Only the right half of the dial pokes out of the TV, so it turns from 20° (bright) to 160° (dark).
-    if (deg >= 0) setBright(clamp((160 - deg) / 140))
+    if (e.type === 'pointerdown') {
+      e.currentTarget.setPointerCapture(e.pointerId)
+      dialDrag.current = { y: e.clientY, b: bright }
+    } else if (dialDrag.current) setBright(clamp(dialDrag.current.b + (dialDrag.current.y - e.clientY) / (180 * scale)))
   }
 
   useEffect(() => {
@@ -870,11 +871,12 @@ export default function Kid() {
       <div id="stage" style={{ transform: stageT }}>
         <div
           className="dial"
-          onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); turnDial(e) }}
+          style={{ '--b': bright } as React.CSSProperties}
+          onPointerDown={turnDial}
           onPointerMove={turnDial}
-        >
-          <div className="face" style={{ transform: 'rotate(' + (160 - bright * 140) + 'deg)' }}><i /></div>
-        </div>
+          onPointerUp={() => (dialDrag.current = null)}
+          onPointerCancel={() => (dialDrag.current = null)}
+        />
         <div className={'shell' + (open ? ' open' : '') + (dead ? ' dead' : '')}>
           <div
             className="bezel"
