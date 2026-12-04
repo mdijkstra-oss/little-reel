@@ -216,6 +216,7 @@ export default function Kid() {
     return screen ? 4 : -1
   })
   const kidRef = useRef<HTMLDivElement>(null)
+  const [bright, setBright] = useState(() => clamp(Number(localStorage.getItem('lr-bright') ?? 1) || 0))
   const [scale, setScale] = useState(1)
   const [crop, setCrop] = useState<Crop | null | undefined>(undefined)
   const [blocked, setBlocked] = useState(false)
@@ -373,6 +374,14 @@ export default function Kid() {
   }, [focusName, editing])
 
   useEffect(() => localStorage.setItem('lr-volume', String(level)), [level])
+  useEffect(() => localStorage.setItem('lr-bright', String(bright)), [bright])
+  const turnDial = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.type === 'pointermove' && !e.currentTarget.hasPointerCapture(e.pointerId)) return
+    const r = e.currentTarget.getBoundingClientRect()
+    const deg = (Math.atan2(e.clientX - (r.left + r.width / 2), r.top + r.height / 2 - e.clientY) * 180) / Math.PI
+    // Only the right half of the dial pokes out of the TV, so it turns from 20° (bright) to 160° (dark).
+    if (deg >= 0) setBright(clamp((160 - deg) / 140))
+  }
 
   useEffect(() => {
     const v = vref.current
@@ -418,7 +427,12 @@ export default function Kid() {
 
   const act = {
     next: () => send({ cmd: 'next' }),
-    back: () => send({ cmd: 'back' }),
+    // The first press restarts the video. Only near its start does back go to the previous one.
+    back: () => {
+      const v = vref.current
+      if (v && v.currentTime > 3) v.currentTime = 0
+      else send({ cmd: 'back' })
+    },
     channel: (id: number) => send({ cmd: 'channel', channel: id }),
     video: (id: string) => send({ cmd: 'video', channel: st.channel, video: id }),
     start: () => send({ cmd: 'start' }),
@@ -854,6 +868,13 @@ export default function Kid() {
       )}
 
       <div id="stage" style={{ transform: stageT }}>
+        <div
+          className="dial"
+          onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); turnDial(e) }}
+          onPointerMove={turnDial}
+        >
+          <div className="face" style={{ transform: 'rotate(' + (160 - bright * 140) + 'deg)' }}><i /></div>
+        </div>
         <div className={'shell' + (open ? ' open' : '') + (dead ? ' dead' : '')}>
           <div
             className="bezel"
@@ -1081,6 +1102,7 @@ export default function Kid() {
           </div>
         </div>
       </div>
+      <div className="dim" style={{ opacity: (1 - bright) * 0.8 }} />
     </div>
   )
 }

@@ -186,3 +186,12 @@
 .upd .knob{width:18px;height:18px;border-radius:50%;background:linear-gradient(#fff6dc,#d9c291);box-shadow:0 3px 0 #8a6416,0 4px 5px rgba(0,0,0,.5);transition:transform .15s,box-shadow .15s}
 .upd.on .knob{transform:translateY(3px);box-shadow:0 0 0 #8a6416}
 .upd.on .lamp{background:#ffb703;box-shadow:0 0 8px 2px rgba(255,183,3,.9);animation:pulse .8s ease-in-out infinite}
+
+/* Sits behind the shell in the stage, so only the part past the TV's right side shows. */
+.dial{position:absolute;left:1213px;top:282px;width:112px;height:112px;border-radius:50%;cursor:grab;touch-action:none;
+ background:repeating-conic-gradient(#e5d1a6 0 7deg,#b89d68 7deg 12deg);box-shadow:0 8px 0 #6b4a12,0 14px 22px rgba(0,0,0,.4);
+ filter:brightness(calc(1 - var(--dark) * .18)) saturate(calc(1 - var(--dark) * .1))}
+.dial:active{cursor:grabbing}
+.dial .face{position:absolute;inset:10px;border-radius:50%;background:radial-gradient(circle at 35% 25%,#fff 0,#fff3d6 12%,#f5e7c8 55%,#d9c291);box-shadow:inset 0 -5px 0 rgba(0,0,0,.12),0 2px 0 #fff6dc}
+.dial .face i{position:absolute;left:50%;top:8px;width:12px;height:30px;margin-left:-6px;border-radius:6px;background:#13595a;box-shadow:inset 0 -3px 0 #0c3d3e}
+.dim{position:fixed;inset:0;background:#000;pointer-events:none;z-index:1000}

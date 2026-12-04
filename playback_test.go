@@ -6,55 +6,61 @@ import (
 	"testing"
 )
 
-func TestPickWorksThroughPlaylistBeforeRepeating(t *testing.T) {
+func testHub(t *testing.T, chans ...string) (*Hub, []int64) {
 	st, err := OpenStore(filepath.Join(t.TempDir(), "db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	ch, _ := st.CreateChannel("p")
-	for i := 0; i < 6; i++ {
-		st.AddVideo(ch, Entry{ID: fmt.Sprintf("vid%08d", i), Title: "t"})
-	}
-	h := &Hub{store: st, cache: &Cache{jobs: map[string]*job{}}, tools: &Tools{}}
-	s := newSession(PlayState{})
-	last := ""
-	for round := 0; round < 4; round++ {
-		seen := map[string]bool{}
-		for i := 0; i < 6; i++ {
-			if id0, _ := h.pick(s, ch, s.st.Video); true {
-				h.play(s, ch, id0, true)
-			}
-			id := s.st.Video
-			if seen[id] {
-				t.Fatalf("round %d: %s played twice before the rest", round, id)
-			}
-			if id == last {
-				t.Fatalf("round %d: %s repeated back to back", round, id)
-			}
-			seen[id], last = true, id
+	var ids []int64
+	for _, name := range chans {
+		ch, _ := st.CreateChannel(name)
+		for i := range 6 {
+			st.AddVideo(ch, Entry{ID: fmt.Sprintf("%s%08d", name, i)[:11], Title: "t"})
 		}
+		ids = append(ids, ch)
+	}
+	return &Hub{store: st, cache: &Cache{jobs: map[string]*job{}}, tools: &Tools{}}, ids
+}
+
+func TestNextWalksOneShuffleAndWraps(t *testing.T) {
+	h, chs := testHub(t, "aaa")
+	s := newSession(PlayState{})
+	h.tune(s, chs[0])
+	var walk []string
+	for range 12 {
+		walk = append(walk, s.st.Video)
+		h.advance(s, 1)
+	}
+	seen := map[string]bool{}
+	for i, id := range walk[:6] {
+		if seen[id] {
+			t.Fatalf("%s played twice before the rest", id)
+		}
+		seen[id] = true
+		if walk[i+6] != id {
+			t.Fatalf("second round differs at %d: %v", i, walk)
+		}
+	}
+	for i := 11; i >= 0; i-- {
+		if s.st.Video != walk[(i+1)%12] {
+			t.Fatalf("back did not retrace the order at %d", i)
+		}
+		h.advance(s, -1)
 	}
 }
 
-func TestPickAfterSwitchingAwayAndBack(t *testing.T) {
-	st, _ := OpenStore(filepath.Join(t.TempDir(), "db"))
-	a, _ := st.CreateChannel("a")
-	b, _ := st.CreateChannel("b")
-	for i := 0; i < 5; i++ {
-		st.AddVideo(a, Entry{ID: fmt.Sprintf("aaa%08d", i), Title: "t"})
-		st.AddVideo(b, Entry{ID: fmt.Sprintf("bbb%08d", i), Title: "t"})
-	}
-	h := &Hub{store: st, cache: &Cache{jobs: map[string]*job{}}, tools: &Tools{}}
+func TestChannelSwitchKeepsAllVideos(t *testing.T) {
+	h, chs := testHub(t, "aaa", "bbb")
 	s := newSession(PlayState{})
-	seen := map[string]bool{}
-	for _, ch := range []int64{a, b, a, b, a} {
-		id, _ := h.pick(s, ch, "")
-		if ch == a && seen[id] {
-			t.Fatalf("%s played again before the playlist was worked through", id)
-		}
-		if ch == a {
-			seen[id] = true
-		}
-		h.play(s, ch, id, true)
+	h.tune(s, chs[0])
+	h.tune(s, chs[1])
+	if len(s.order[chs[1]]) != 6 || s.st.Video != s.order[chs[1]][0] {
+		t.Fatalf("tune should start at the head of a full order: %v", s.order[chs[1]])
+	}
+	h.store.AddVideo(chs[1], Entry{ID: "bbbnew00000", Title: "t"})
+	before := append([]string(nil), s.order[chs[1]]...)
+	o := h.orderOf(s, chs[1])
+	if len(o) != 7 || o[6] != "bbbnew00000" || fmt.Sprint(o[:6]) != fmt.Sprint(before) {
+		t.Fatalf("a new video should be appended without reshuffling: %v", o)
 	}
 }

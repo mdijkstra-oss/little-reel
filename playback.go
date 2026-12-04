@@ -2,8 +2,10 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"math/rand"
 	"os"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -25,21 +27,13 @@ type Cmd struct {
 	Seq     int    `json:"seq"`
 }
 
-type histItem struct {
-	ch int64
-	id string
-}
-
 // Session is one independent TV. "main" is the shared one; admin pages get a private copy.
 type Session struct {
-	mu     sync.Mutex
-	st     PlayState
-	hist   []histItem
-	recent map[int64][]string
-	played map[int64]map[string]bool
-	next   *histItem
-	subs   map[chan PlayState]struct{}
-	idle   time.Time
+	mu    sync.Mutex
+	st    PlayState
+	order map[int64][]string
+	subs  map[chan PlayState]struct{}
+	idle  time.Time
 }
 
 type Hub struct {
@@ -53,7 +47,7 @@ type Hub struct {
 }
 
 func newSession(st PlayState) *Session {
-	return &Session{st: st, recent: map[int64][]string{}, played: map[int64]map[string]bool{}, subs: map[chan PlayState]struct{}{}, idle: time.Now()}
+	return &Session{st: st, order: map[int64][]string{}, subs: map[chan PlayState]struct{}{}, idle: time.Now()}
 }
 
 func NewHub(store *Store, cache *Cache, tools *Tools) *Hub {
@@ -120,12 +114,12 @@ func (h *Hub) Do(id string, c Cmd) PlayState {
 	if c.Cmd == "sync" && id != "main" {
 		m := h.session("main")
 		m.mu.Lock()
-		st := m.st
+		st, order := m.st, maps.Clone(m.order)
 		m.mu.Unlock()
 		s := h.session(id)
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		s.st, s.hist, s.next, s.idle = st, nil, nil, time.Now()
+		s.st, s.order, s.idle = st, order, time.Now()
 		s.publishLocked()
 		return s.st
 	}
@@ -137,16 +131,13 @@ func (h *Hub) Do(id string, c Cmd) PlayState {
 	case "start":
 		if !s.st.On {
 			if ch, ok := h.firstChannel(); ok {
-				h.playRandom(s, ch)
+				h.tune(s, ch)
 			}
 		}
 	case "channel":
-		if id, ok := h.pick(s, c.Channel, ""); ok {
-			h.play(s, c.Channel, id, true)
-		} else if c.Channel != 0 {
+		if !h.tune(s, c.Channel) && c.Channel != 0 {
 			// An empty channel can still be selected, so videos can be added to it.
 			s.st = PlayState{On: true, Channel: c.Channel, Seq: s.st.Seq + 1}
-			s.next = nil
 			s.publishLocked()
 		}
 	case "video":
@@ -155,20 +146,16 @@ func (h *Hub) Do(id string, c Cmd) PlayState {
 			ch = s.st.Channel
 		}
 		if idRe.MatchString(c.Video) {
-			h.play(s, ch, c.Video, true)
+			h.play(s, ch, c.Video)
 		}
 	case "next":
-		h.advance(s)
+		h.advance(s, 1)
 	case "ended":
 		if c.Seq == s.st.Seq {
-			h.advance(s)
+			h.advance(s, 1)
 		}
 	case "back":
-		if len(s.hist) >= 2 {
-			s.hist = s.hist[:len(s.hist)-1]
-			p := s.hist[len(s.hist)-1]
-			h.play(s, p.ch, p.id, false)
-		}
+		h.advance(s, -1)
 	case "pause", "resume":
 		if want := c.Cmd == "pause"; s.st.On && s.st.Paused != want {
 			s.st.Paused = want
@@ -212,7 +199,7 @@ func (h *Hub) restore() {
 		if v.ID == st.Video {
 			s := h.session("main")
 			s.mu.Lock()
-			h.play(s, st.Channel, st.Video, true)
+			h.play(s, st.Channel, st.Video)
 			s.mu.Unlock()
 			return
 		}
@@ -232,83 +219,74 @@ func (h *Hub) firstChannel() (int64, bool) {
 	return 0, false
 }
 
-// pick chooses a random video of the channel that has not been played yet in this session, so a playlist is
-// worked through before anything repeats. When all are played the round starts over, without opening on
-// one of the last few.
-func (h *Hub) pick(s *Session, ch int64, not string) (string, bool) {
+// orderOf is the session's shuffled order of a channel, made on first use and then kept, so next and back
+// walk one fixed sequence. Videos added later go to the end in random order. Removed ones drop out.
+func (h *Hub) orderOf(s *Session, ch int64) []string {
 	vs, err := h.store.Videos(ch)
-	if err != nil || len(vs) == 0 {
+	if err != nil {
+		return nil
+	}
+	live := make(map[string]bool, len(vs))
+	for _, v := range vs {
+		live[v.ID] = true
+	}
+	o := make([]string, 0, len(vs))
+	have := map[string]bool{}
+	for _, id := range s.order[ch] {
+		if live[id] && !have[id] {
+			o, have[id] = append(o, id), true
+		}
+	}
+	var add []string
+	for _, v := range vs {
+		if !have[v.ID] {
+			add = append(add, v.ID)
+		}
+	}
+	rand.Shuffle(len(add), func(i, j int) { add[i], add[j] = add[j], add[i] })
+	o = append(o, add...)
+	s.order[ch] = o
+	return o
+}
+
+// step is the video d places from `from` in the channel's order, wrapping at both ends.
+func (h *Hub) step(s *Session, ch int64, from string, d int) (string, bool) {
+	o := h.orderOf(s, ch)
+	if len(o) == 0 {
 		return "", false
 	}
-	pool := func() []string {
-		var p []string
-		for _, v := range vs {
-			if v.ID != not && !s.played[ch][v.ID] {
-				p = append(p, v.ID)
-			}
-		}
-		return p
+	i := slices.Index(o, from)
+	if i < 0 {
+		return o[0], true
 	}
-	p := pool()
-	if len(p) == 0 {
-		s.played[ch] = map[string]bool{}
-		rec := s.recent[ch]
-		for _, id := range rec[max(0, len(rec)-min(3, len(vs)-1)):] {
-			s.played[ch][id] = true
-		}
-		if p = pool(); len(p) == 0 {
-			s.played[ch] = map[string]bool{}
-			p = pool()
-		}
-	}
-	if len(p) == 0 {
-		p = []string{vs[0].ID}
-	}
-	return p[rand.Intn(len(p))], true
+	return o[((i+d)%len(o)+len(o))%len(o)], true
 }
 
-func (h *Hub) playRandom(s *Session, ch int64) {
-	if id, ok := h.pick(s, ch, ""); ok {
-		h.play(s, ch, id, true)
+// tune switches to a channel with a fresh shuffle and plays the first video of it.
+func (h *Hub) tune(s *Session, ch int64) bool {
+	delete(s.order, ch)
+	o := h.orderOf(s, ch)
+	if len(o) == 0 {
+		return false
 	}
+	h.play(s, ch, o[0])
+	return true
 }
 
-func (h *Hub) advance(s *Session) {
+func (h *Hub) advance(s *Session, d int) {
 	if !s.st.On {
 		return
 	}
-	if n := s.next; n != nil && n.ch == s.st.Channel {
-		h.play(s, n.ch, n.id, true)
-		return
-	}
-	if id, ok := h.pick(s, s.st.Channel, s.st.Video); ok {
-		h.play(s, s.st.Channel, id, true)
+	if id, ok := h.step(s, s.st.Channel, s.st.Video, d); ok {
+		h.play(s, s.st.Channel, id)
 	}
 }
 
-func (h *Hub) play(s *Session, ch int64, id string, push bool) {
+func (h *Hub) play(s *Session, ch int64, id string) {
 	s.st = PlayState{On: true, Channel: ch, Video: id, Paused: false, Seq: s.st.Seq + 1}
-	if push {
-		s.hist = append(s.hist, histItem{ch, id})
-		if len(s.hist) > 30 {
-			s.hist = s.hist[1:]
-		}
-	}
-	if s.played[ch] == nil {
-		s.played[ch] = map[string]bool{}
-	}
-	s.played[ch][id] = true
-	s.recent[ch] = append(s.recent[ch], id)
-	if len(s.recent[ch]) > 10 {
-		s.recent[ch] = s.recent[ch][1:]
-	}
-	s.next = nil
-	if nid, ok := h.pick(s, ch, id); ok {
-		s.next = &histItem{ch, nid}
-		// Long videos start within seconds anyway; prefetching them would download hours of video.
-		if h.tools.Ready() && h.store.Duration(nid) <= 30*60 {
-			h.cache.Prefetch(nid)
-		}
+	// Long videos start within seconds anyway; prefetching them would download hours of video.
+	if nid, ok := h.step(s, ch, id, 1); ok && nid != id && h.tools.Ready() && h.store.Duration(nid) <= 30*60 {
+		h.cache.Prefetch(nid)
 	}
 	s.publishLocked()
 }
@@ -340,10 +318,9 @@ func (h *Hub) ChannelGone(id int64) {
 		s.mu.Lock()
 		if s.st.Channel == id {
 			if ch, ok := h.firstChannel(); ok {
-				h.playRandom(s, ch)
+				h.tune(s, ch)
 			} else {
 				s.st = PlayState{Seq: s.st.Seq + 1}
-				s.next = nil
 				s.publishLocked()
 			}
 			if s == h.sessions["main"] {
