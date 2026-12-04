@@ -160,7 +160,15 @@ func (h *Hub) Do(id string, c Cmd) PlayState {
 			h.advance(s, 1)
 		}
 	case "back":
-		h.advance(s, -1)
+		// Value is how far the pressing page is into the video. Past the first seconds back restarts it, on every
+		// page, by bumping Seq (pages key the video on it). Only near the start does it go to the previous one.
+		if s.st.On && s.st.Video != "" && c.Value > 3 {
+			s.st.Seq++
+			s.st.Paused = false
+			s.publishLocked()
+		} else {
+			h.advance(s, -1)
+		}
 	case "dim":
 		s.st.Dim = min(1, max(0, c.Value))
 		s.publishLocked()

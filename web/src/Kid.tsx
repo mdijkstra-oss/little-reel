@@ -209,9 +209,6 @@ export default function Kid() {
   const [loaded, setLoaded] = useState(false)
   const [tuning, setTuning] = useState(false)
   const [open, setOpen] = useState(false)
-  // The volume level is TV state, shared by every page. Mute stays per device: a remote starts muted the first
-  // time so only the TV plays sound, and the ?screen page is never muted.
-  const [muted, setMuted] = useState(() => !screen && (localStorage.getItem('lr-muted') ?? '1') === '1')
   const kidRef = useRef<HTMLDivElement>(null)
   const [dragBright, setDragBright] = useState<number | null>(null)
   const [scale, setScale] = useState(1)
@@ -370,9 +367,7 @@ export default function Kid() {
     }
   }, [focusName, editing])
 
-  useEffect(() => localStorage.setItem('lr-muted', muted ? '1' : '0'), [muted])
-  const shared = st.vol ?? 4
-  const level = muted ? -1 : shared
+  const level = st.vol ?? 4
   // Brightness is TV state, so every page on the session follows the dial. While dragging, the local value
   // leads and is sent at most every 80ms; it gives way to the server's value once that has caught up.
   const bright = dragBright ?? 1 - (st.dim ?? 0)
@@ -403,8 +398,8 @@ export default function Kid() {
   useEffect(() => {
     const v = vref.current
     if (!v) return
-    v.muted = level < 0
-    if (level >= 0) v.volume = ((level + 1) / 7) ** 2
+    v.muted = false
+    v.volume = ((level + 1) / 7) ** 2
   }, [level, st.seq, st.video])
 
   useEffect(() => {
@@ -444,11 +439,8 @@ export default function Kid() {
 
   const act = {
     next: () => send({ cmd: 'next' }),
-    // The first press restarts the video. Only near its start does back go to the previous one.
     back: () => {
-      const v = vref.current
-      if (v && v.currentTime > 3) v.currentTime = 0
-      else send({ cmd: 'back' })
+      send({ cmd: 'back', value: vref.current?.currentTime ?? 0 })
     },
     channel: (id: number) => send({ cmd: 'channel', channel: id }),
     video: (id: string) => send({ cmd: 'video', channel: st.channel, video: id }),
@@ -553,10 +545,7 @@ export default function Kid() {
   const setFromX = (e: React.PointerEvent) => {
     const r = volRef.current!.getBoundingClientRect()
     const i = Math.max(0, Math.min(6, Math.floor(((e.clientX - r.left) / r.width) * 7)))
-    // Tapping the lowest segment again mutes (and unmutes); the ?screen page has no mute.
-    if (!screen && i === 0 && level === 0) return setMuted(true)
-    setMuted(false)
-    if (i !== shared) send({ cmd: 'volume', value: i })
+    if (i !== level) send({ cmd: 'volume', value: i })
   }
 
   const toggleMenu = () => {
