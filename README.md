@@ -28,7 +28,7 @@ Opening **Little Reel** then starts the server and a fullscreen browser (Firefox
 
 ## Updates
 
-The program checks for a newer release in the background and downloads it next to itself while it keeps running. When one is ready, a small **UPDATE** lever lights up in edit mode. Press it and the server restarts into the new version: the TV shows a test card for a moment, every open page reloads, and the TV comes back to the same video. If nobody presses it, the update is applied the next time Little Reel is started. `--no-update` (or `LITTLE_REEL_NO_UPDATE=1`) turns this off.
+The program checks for a newer release in the background and downloads it next to itself while it keeps running. When one is ready, a small **INSTALL UPDATE** lever lights up in edit mode. Press it and the server restarts into the new version: the TV shows a test card for a moment, every open page reloads, and the TV comes back to the same video. If nobody presses it, the update is applied the next time Little Reel is started. `--no-update` (or `LITTLE_REEL_NO_UPDATE=1`) turns this off.
 
 ## Pages
 

@@ -7,10 +7,43 @@ const hue = (id: number) => (id * 67 + 20) % 360
 const tint = (id: number) =>
   ({ '--c1': 'hsl(' + hue(id) + ' 85% 62%)', '--c2': 'hsl(' + hue(id) + ' 80% 42%)' }) as React.CSSProperties
 
-const isNight = () => {
-  const q = new URLSearchParams(location.search).get('mode')
-  const h = new Date().getHours()
-  return q ? q === 'night' : h >= 18 || h < 7
+// Dusk runs 17:15–18:45 and dawn 06:15–07:45, so the old hard switches at 18:00 and 07:00 sit mid-way.
+const DUSK = [17 * 60 + 15, 18 * 60 + 45]
+const DAWN = [6 * 60 + 15, 7 * 60 + 45]
+const clamp = (x: number) => Math.min(1, Math.max(0, x))
+const smooth = (x: number) => x * x * (3 - 2 * x)
+const darkAt = (min: number) => {
+  if (min >= DUSK[0] && min < DUSK[1]) return smooth((min - DUSK[0]) / (DUSK[1] - DUSK[0]))
+  if (min >= DAWN[0] && min < DAWN[1]) return 1 - smooth((min - DAWN[0]) / (DAWN[1] - DAWN[0]))
+  return min >= DUSK[1] || min < DAWN[0] ? 1 : 0
+}
+// ?mode=demo plays a whole day in two minutes.
+const skyMode = new URLSearchParams(location.search).get('mode')
+const darkness = () => {
+  if (skyMode === 'night') return 1
+  if (skyMode === 'day') return 0
+  if (skyMode === 'demo') return darkAt(((Date.now() / 120000) * 1440 + 12 * 60) % 1440)
+  const d = new Date()
+  return darkAt(d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60)
+}
+const PAL: Record<string, [string, string, string]> = {
+  '--sky1': ['#5ec3ff', '#6a4fb3', '#0d0b3d'],
+  '--sky2': ['#bfeaff', '#ffb06b', '#3a2b86'],
+  '--hill1': ['#7fd35a', '#6c9a4c', '#2a2a7a'],
+  '--hill2': ['#5cbf4a', '#57824a', '#1d1a5c'],
+  '--cloud': ['#ffffff', '#ffc9b0', '#6b63c8'],
+}
+const mix = (a: string, b: string, t: number) => {
+  const p = (s: string, i: number) => parseInt(s.slice(1 + i * 2, 3 + i * 2), 16)
+  return '#' + [0, 1, 2].map((i) => Math.round(p(a, i) + (p(b, i) - p(a, i)) * t).toString(16).padStart(2, '0')).join('')
+}
+const paintSky = (el: HTMLElement, t: number) => {
+  for (const [k, [day, dusk, night]] of Object.entries(PAL))
+    el.style.setProperty(k, t < 0.5 ? mix(day, dusk, t * 2) : mix(dusk, night, t * 2 - 1))
+  el.style.setProperty('--dark', String(t))
+  el.style.setProperty('--sun', String(clamp(t / 0.6)))
+  el.style.setProperty('--moon', String(clamp((t - 0.4) / 0.6)))
+  el.style.setProperty('--stars', String(clamp((t - 0.55) / 0.45)))
 }
 
 type Play = { on: boolean; channel: number; video: string; paused: boolean; seq: number; lib?: number; boot?: string; update?: boolean; updating?: boolean }
@@ -152,6 +185,9 @@ function Logo({ spinning }: { spinning: boolean }) {
   )
 }
 
+// Neighbours on the 190px ring sit one chord apart. Keep a 12px gap between them.
+const optSize = (n: number) => (n < 2 ? 136 : Math.min(136, Math.floor(2 * 190 * Math.sin(Math.PI / n) - 12)))
+
 const Arrows = ({ fill, stroke }: { fill: string; stroke: string }) => (
   <svg viewBox="0 0 210 120">
     <path d="M20 12 L96 60 L20 108Z M104 12 L180 60 L104 108Z" fill={fill} stroke={stroke} strokeWidth="12" strokeLinejoin="round" />
@@ -179,7 +215,7 @@ export default function Kid() {
     if (saved !== null && !Number.isNaN(+saved)) return screen && +saved < 0 ? 4 : Math.max(-1, Math.min(6, +saved))
     return screen ? 4 : -1
   })
-  const [night, setNight] = useState(isNight)
+  const kidRef = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(1)
   const [crop, setCrop] = useState<Crop | null | undefined>(undefined)
   const [blocked, setBlocked] = useState(false)
@@ -273,7 +309,11 @@ export default function Kid() {
       if (!(e.target as Element | null)?.closest?.('.strip')) e.preventDefault()
     }
     document.addEventListener('touchmove', blockTouch, { passive: false })
-    const clock = setInterval(() => setNight(isNight()), 5 * 60 * 1000)
+    const tick = skyMode === 'demo' ? 100 : 10000
+    kidRef.current?.style.setProperty('--tick', tick + 'ms')
+    const sky = () => kidRef.current && paintSky(kidRef.current, darkness())
+    sky()
+    const clock = setInterval(sky, tick)
     return () => {
       removeEventListener('resize', fit)
       removeEventListener('popstate', popstate)
@@ -754,9 +794,9 @@ export default function Kid() {
   })
 
   return (
-    <div className={'kid' + (night ? ' night' : '')}>
+    <div className="kid" ref={kidRef}>
       <div id="sky">
-        <div className="day-only sun">
+        <div className="sun">
           <svg viewBox="0 0 100 100">
             <g stroke="#ffb703" strokeWidth="7" strokeLinecap="round">
               {Array.from({ length: 12 }, (_, i) => (
@@ -766,14 +806,14 @@ export default function Kid() {
             <circle cx="50" cy="50" r="30" fill="#ffd23f" stroke="#ffb703" strokeWidth="4" />
           </svg>
         </div>
-        <div className="night-only moon">
+        <div className="moon">
           <svg viewBox="0 0 100 100" width="100%" height="100%">
             <path d="M66 6A46 46 0 1 0 94 70 38 38 0 0 1 66 6Z" fill="#fff4b8" stroke="#ffe066" strokeWidth="3" />
             <circle cx="40" cy="54" r="3.5" fill="#6a5a1a" />
             <path d="M34 66q7 6 14 0" fill="none" stroke="#6a5a1a" strokeWidth="3" strokeLinecap="round" />
           </svg>
         </div>
-        <div className="night-only" style={{ inset: 0 }}>
+        <div className="stars">
           {stars.map((s, i) => (
             <i key={i} className="star" style={{ left: s.left + '%', top: s.top + '%', '--s': s.s + 'px', '--d': s.d + 's', '--dl': s.dl + 's' } as React.CSSProperties} />
           ))}
@@ -1001,7 +1041,7 @@ export default function Kid() {
                 title={st.update ? 'A new version is ready. Press to update.' : 'Check for a new version'}
                 onClick={pressUpdate}
               >
-                <b>{st.update ? 'UPDATE' : { idle: 'CHECK', busy: 'CHECKING', none: 'UP TO DATE', fail: 'NO LUCK' }[updCheck]}</b>
+                <b>{st.updating ? 'INSTALLING…' : st.update ? 'INSTALL UPDATE' : { idle: 'CHECK FOR UPDATES', busy: 'CHECKING…', none: 'UP TO DATE', fail: 'CHECK FAILED' }[updCheck]}</b>
                 <i className="lamp" />
                 <i className="knob" />
               </button>
@@ -1012,7 +1052,7 @@ export default function Kid() {
             <div className="tweeter" />
             <div className="chwell" />
             <div>
-              {ringList.map((c, n) => {
+              {ringList.map((c, n, all) => {
                 const a = ((-126 + n * (360 / ringList.length)) * Math.PI) / 180
                 return (
                   <div
@@ -1020,7 +1060,7 @@ export default function Kid() {
                     className="opt"
                     role="button"
                     title={admin ? c.name : undefined}
-                    style={{ ...tint(c.id), '--x': Math.cos(a) * 165 + 'px', '--y': Math.sin(a) * 165 + 'px', '--dl': n * 35 + 'ms' } as React.CSSProperties}
+                    style={{ ...tint(c.id), '--x': Math.cos(a) * 190 + 'px', '--y': Math.sin(a) * 190 + 'px', '--s': optSize(all.length) + 'px', '--dl': n * 35 + 'ms' } as React.CSSProperties}
                     onClick={() => { if (admin) selectPlaylist(c.id, c.name); else { setOpen(false); act.channel(c.id) } }}
                   >
                     {iconOf(c) && <img src={iconOf(c)} alt="" />}
