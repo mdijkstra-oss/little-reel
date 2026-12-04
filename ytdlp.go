@@ -41,7 +41,9 @@ var (
 	channelRe = regexp.MustCompile(`youtube\.com/(@[^/?]+|channel/[^/?]+|c/[^/?]+|user/[^/?]+)/?$`)
 )
 
-const audioFmt = "ba[ext=m4a]/ba"
+// Browsers other than Safari cannot decode the AC-3 / E-AC-3 surround tracks YouTube offers for some videos
+// (they also come as m4a), so those are the last resort.
+const audioFmt = "ba[acodec^=mp4a]/ba[acodec=opus]/ba[acodec!^=ac-3][acodec!^=ec-3]/ba"
 
 func videoFmt(height int) string {
 	h := strconv.Itoa(height)

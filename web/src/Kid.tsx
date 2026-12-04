@@ -45,15 +45,12 @@ function usePlay(session: string) {
   return [st, send, card] as const
 }
 
-// Shown while the server is away (an update, a restart): old TV colour bars and a spinning reel.
+// On the glass while the server is away (an update, a restart): old TV colour bars. The reel in the speaker spins.
 function TestCard({ updating }: { updating: boolean }) {
   return (
-    <div className="testcard">
+    <div className="testcard" onPointerDown={(e) => e.stopPropagation()}>
       <div className="bars" />
-      <div className="plate">
-        <Logo spinning />
-        <span>{updating ? 'Updating…' : 'Please stand by'}</span>
-      </div>
+      <span className="tag">{updating ? 'Updating…' : 'Please stand by'}</span>
     </div>
   )
 }
@@ -375,7 +372,8 @@ export default function Kid() {
   }, [st.channel])
 
   const loading = !admin && !!st.video && (tuning || crop === undefined)
-  const box = !admin && st.video && !loading && !browse && !zoomFrom ? screenBox(crop) : BOX
+  const dead = standBy || !!st.updating
+  const box = !admin && st.video && !loading && !browse && !zoomFrom && !dead ? screenBox(crop) : BOX
   const showPlay = !admin && (!st.video || st.paused || blocked) && !browse
 
   const act = {
@@ -816,7 +814,7 @@ export default function Kid() {
       )}
 
       <div id="stage" style={{ transform: stageT }}>
-        <div className={'shell' + (open ? ' open' : '')}>
+        <div className={'shell' + (open ? ' open' : '') + (dead ? ' dead' : '')}>
           <div
             className="bezel"
             style={{ left: 40 + (BOX.w - box.w) / 2, top: 40 + (BOX.h - box.h) / 2, width: box.w + 48, height: box.h + 48 }}
@@ -962,6 +960,7 @@ export default function Kid() {
               {admin && loaded && editing === null && !isDraft && (
                 <div className="power paused"><span>Open the circle menu and press + to make a playlist</span></div>
               )}
+              {dead && <TestCard updating={!!st.updating} />}
             </div>
           </div>
 
@@ -985,26 +984,29 @@ export default function Kid() {
           </div>
           <div id="veil" onClick={() => setOpen(false)} />
 
-          {(admin || (unlocked && !screen)) && (
-            <button className={'switch' + (admin ? (flip ? ' down' : '') : (flip ? '' : ' down'))} title={admin ? 'Back to normal mode' : 'Edit mode'} onClick={toggleMode}>
-              <b className="t">EDIT</b>
-              <i className="slot" />
-              <i className="lever" />
-              <b className="bm">PLAY</b>
-            </button>
-          )}
-
-          {admin && (
-            <button
-              className={'upd' + (st.updating || updCheck === 'busy' ? ' on' : st.update ? ' ready' : '')}
-              title={st.update ? 'A new version is ready. Press to update.' : 'Check for a new version'}
-              onClick={pressUpdate}
-            >
-              <b className="t">{st.update ? 'UPDATE' : { idle: 'CHECK', busy: 'CHECKING', none: 'UP TO DATE', fail: 'NO LUCK' }[updCheck]}</b>
-              <i className="lamp" />
-              <i className="knob" />
-            </button>
-          )}
+          <div className="topctl">
+            {(admin || (unlocked && !screen)) && (
+              <button className={'switch' + (admin ? (flip ? ' down' : '') : (flip ? '' : ' down'))} title={admin ? 'Back to normal mode' : 'Edit mode'} onClick={toggleMode}>
+                <b>EDIT</b>
+                <span className="track">
+                  <i className="slot" />
+                  <i className="lever" />
+                </span>
+                <b>PLAY</b>
+              </button>
+            )}
+            {admin && (
+              <button
+                className={'upd' + (st.updating || updCheck === 'busy' ? ' on' : st.update ? ' ready' : '')}
+                title={st.update ? 'A new version is ready. Press to update.' : 'Check for a new version'}
+                onClick={pressUpdate}
+              >
+                <b>{st.update ? 'UPDATE' : { idle: 'CHECK', busy: 'CHECKING', none: 'UP TO DATE', fail: 'NO LUCK' }[updCheck]}</b>
+                <i className="lamp" />
+                <i className="knob" />
+              </button>
+            )}
+          </div>
 
           <div className="panel">
             <div className="tweeter" />
@@ -1034,12 +1036,11 @@ export default function Kid() {
               {admin && open ? '+' : emptyCur ? '?' : iconOf(curCh) && <img src={iconOf(curCh)} alt="" />}
             </button>
             <div className="grille">
-              <Logo spinning={loading} />
+              <Logo spinning={loading || dead} />
             </div>
           </div>
         </div>
       </div>
-      {(standBy || st.updating) && <TestCard updating={!!st.updating} />}
     </div>
   )
 }

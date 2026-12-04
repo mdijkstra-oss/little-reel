@@ -52,6 +52,7 @@ func NewCache(dir string, max int64, tools *Tools) *Cache {
 	for _, p := range old {
 		os.Remove(p)
 	}
+	purgeBadAudio(dir)
 	crops, _ := filepath.Glob(filepath.Join(dir, "*.crop")) // detection is redone with the current rules
 	for _, p := range crops {
 		os.Remove(p)
@@ -63,6 +64,20 @@ func NewCache(dir string, max int64, tools *Tools) *Cache {
 		}
 	}()
 	return c
+}
+
+// purgeBadAudio drops videos cached before audioFmt avoided AC-3 / E-AC-3 tracks: they never played in most browsers.
+// A marker file makes it run once.
+func purgeBadAudio(dir string) {
+	marker := filepath.Join(dir, ".audio-v2")
+	if _, err := os.Stat(marker); err == nil {
+		return
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "*.mp4"))
+	for _, p := range files {
+		os.Remove(p)
+	}
+	os.WriteFile(marker, nil, 0o644)
 }
 
 // Path is the 720p file for the TV; Preview is the small one used by the admin popout.
