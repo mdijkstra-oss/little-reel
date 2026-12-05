@@ -1,13 +1,15 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"time"
 )
@@ -21,8 +23,6 @@ type Crop struct {
 	X  int `json:"x"`
 	Y  int `json:"y"`
 }
-
-var cropRe = regexp.MustCompile(`crop=(\d+):(\d+):(\d+):(\d+)`)
 
 func (t *Tools) probe(path string) (w, h int, dur float64, err error) {
 	out, err := exec.Command(filepath.Join(filepath.Dir(t.Ffmpeg), "ffprobe"), "-v", "error", "-select_streams", "v:0",
@@ -45,69 +45,110 @@ func (t *Tools) probe(path string) (w, h int, dur float64, err error) {
 	return p.Streams[0].Width, p.Streams[0].Height, dur, nil
 }
 
-// DetectCrop samples a few short spans and takes the union of their detected picture areas,
-// so dark scenes can't cut into the image. Marginal or implausible results mean "no crop".
+// A black bar is dark in every frame, while the picture is bright in many. So a row or column belongs to the picture
+// when enough frames, spread over the file, light it up. A few full-frame title or end cards must not count.
+const (
+	barLimit    = 36 // mean luma on the 16..235 scale: bars sit at 16, old transfers have dim bars up to ~31
+	cropSamples = 40
+)
+
+// DetectCrop works on a finished file and on one that is still being written: it samples all the data there is.
 func (t *Tools) DetectCrop(path string) (Crop, error) {
-	_, _, dur, err := t.probe(path)
+	iw, ih, dur, err := t.probe(path)
 	if err != nil {
 		return Crop{}, err
 	}
-	offs := []float64{0}
-	if dur >= 10 {
-		offs = []float64{dur * 0.15, dur * 0.4, dur * 0.65, dur * 0.85}
+	rows, cols, n := t.litFrames(path, iw, ih, dur, true)
+	if n < cropSamples/2 { // a short span holds too few keyframes
+		rows, cols, n = t.litFrames(path, iw, ih, dur, false)
 	}
-	return t.detectCrop(path, offs)
+	if n == 0 {
+		return Crop{}, fmt.Errorf("no frames decoded")
+	}
+	return pictureArea(iw, ih, rows, cols, n), nil
 }
 
-// DetectCropLive works on a file that is still being written: only the first seconds exist.
-func (t *Tools) DetectCropLive(path string) (Crop, error) {
-	return t.detectCrop(path, []float64{1, 4, 7})
-}
-
-// detectCrop tries strict black first. Only when that finds no bars does it accept dim ones (old or recompressed
-// video whose bars reach luma ~31); the loose limit alone would cut into dark scenes.
-func (t *Tools) detectCrop(path string, offsets []float64) (Crop, error) {
-	var c Crop
-	for _, limit := range []int{24, 40} {
-		var err error
-		if c, err = t.detectCropAt(path, offsets, limit); err != nil || c.W != c.IW || c.H != c.IH {
-			return c, err
+// litFrames decodes up to cropSamples frames spread over the middle 90% of dur (title and end cards sit at the
+// ends) and counts, per row and per column, the frames in which its mean luma reaches barLimit.
+func (t *Tools) litFrames(path string, iw, ih int, dur float64, keyOnly bool) (rows, cols []int, n int) {
+	sel := fmt.Sprintf("select='between(t\\,%.3f\\,%.3f)*(isnan(prev_selected_t)+gte(t-prev_selected_t\\,%.3f))'",
+		dur*0.05, dur*0.95, dur*0.9/cropSamples)
+	for _, sync := range [][]string{{"-fps_mode", "passthrough"}, {"-vsync", "0"}} { // -fps_mode needs ffmpeg 5.1
+		args := []string{"-hide_banner", "-v", "error"}
+		if keyOnly {
+			args = append(args, "-skip_frame", "nokey")
+		}
+		args = append(args, "-i", path, "-an", "-sn", "-dn", "-vf", sel+",format=yuv420p,extractplanes=y")
+		args = append(append(args, sync...), "-f", "rawvideo", "-")
+		var stderr bytes.Buffer
+		rows, cols, n = readLit(exec.Command(t.Ffmpeg, args...), &stderr, iw, ih)
+		if n > 0 || !bytes.Contains(stderr.Bytes(), []byte("Unrecognized option")) {
+			return rows, cols, n
 		}
 	}
-	return c, nil
+	return rows, cols, n
 }
 
-func (t *Tools) detectCropAt(path string, offsets []float64, limit int) (Crop, error) {
-	iw, ih, _, err := t.probe(path)
-	if err != nil {
-		return Crop{}, err
+// readLit ignores ffmpeg's exit status: on a growing file the last fragment is cut short and fails to decode.
+func readLit(cmd *exec.Cmd, stderr *bytes.Buffer, iw, ih int) (rows, cols []int, n int) {
+	cmd.Stderr = stderr
+	out, err := cmd.StdoutPipe()
+	if err != nil || cmd.Start() != nil {
+		return nil, nil, 0
 	}
+	defer cmd.Wait()
+	r := bufio.NewReaderSize(out, 1<<20)
+	frame := make([]byte, iw*ih)
+	rows, cols = make([]int, ih), make([]int, iw)
+	colSum := make([]int, iw)
+	for ; ; n++ {
+		if _, err := io.ReadFull(r, frame); err != nil {
+			io.Copy(io.Discard, r)
+			return rows, cols, n
+		}
+		clear(colSum)
+		for y := range ih {
+			s := 0
+			for x, v := range frame[y*iw : (y+1)*iw] {
+				s += int(v)
+				colSum[x] += int(v)
+			}
+			if s >= barLimit*iw {
+				rows[y]++
+			}
+		}
+		for x, s := range colSum {
+			if s >= barLimit*ih {
+				cols[x]++
+			}
+		}
+	}
+}
+
+// pictureArea trims the edge rows and columns that too few of the n frames light up.
+func pictureArea(iw, ih int, rows, cols []int, n int) Crop {
 	full := Crop{IW: iw, IH: ih, W: iw, H: ih}
-	left, top, right, bottom := iw, ih, 0, 0
-	for _, ss := range offsets {
-		out, _ := exec.Command(t.Ffmpeg, "-hide_banner", "-ss", fmt.Sprintf("%.2f", ss), "-i", path, "-t", "2",
-			"-vf", fmt.Sprintf("cropdetect=limit=%d:round=2:reset=0", limit), "-an", "-f", "null", "-").CombinedOutput()
-		m := cropRe.FindAllSubmatch(out, -1)
-		if len(m) == 0 {
-			continue
+	need := max(2, n/10)
+	span := func(lit []int) (lo, hi int) {
+		lo, hi = 0, len(lit)
+		for lo < hi && lit[lo] < need {
+			lo++
 		}
-		last := m[len(m)-1]
-		n := func(i int) int { v, _ := strconv.Atoi(string(last[i])); return v }
-		w, h, x, y := n(1), n(2), n(3), n(4)
-		left, top = min(left, x), min(top, y)
-		right, bottom = max(right, x+w), max(bottom, y+h)
+		for hi > lo && lit[hi-1] < need {
+			hi--
+		}
+		return (lo + 1) &^ 1, hi &^ 1
 	}
-	if right <= left || bottom <= top {
-		return full, nil
-	}
-	c := Crop{IW: iw, IH: ih, X: left, Y: top, W: right - left, H: bottom - top}
+	x0, x1 := span(cols)
+	y0, y1 := span(rows)
+	c := Crop{IW: iw, IH: ih, X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
 	if c.W*100 > iw*92 && c.H*100 > ih*92 { // under ~8% of border: not worth zooming
-		return full, nil
+		return full
 	}
-	if c.W*c.H*4 < iw*ih { // under 25% of the frame: probably a dark video, not borders
-		return full, nil
+	if c.W <= 0 || c.H <= 0 || c.W*c.H*4 < iw*ih { // almost nothing lights up: a dark video, not bars
+		return full
 	}
-	return c, nil
+	return c
 }
 
 func (c *Cache) cropPath(id string) string { return filepath.Join(c.dir, id+".crop") }
@@ -128,7 +169,7 @@ func (c *Cache) Crop(id string) Crop {
 	return cr
 }
 
-// LiveCrop waits until enough of a still-downloading video exists, then detects the crop from its first seconds.
+// LiveCrop waits until enough of a still-downloading video exists, then detects the crop from all of it.
 func (c *Cache) LiveCrop(ctx context.Context, j *job) (Crop, bool) {
 	deadline := time.After(30 * time.Second)
 	for {
@@ -140,7 +181,7 @@ func (c *Cache) LiveCrop(ctx context.Context, j *job) (Crop, bool) {
 		default:
 		}
 		if enough {
-			cr, err := c.tools.DetectCropLive(j.live)
+			cr, err := c.tools.DetectCrop(j.live)
 			return cr, err == nil
 		}
 		select {
