@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './kid.css'
 import { api, Channel, SearchResult, Status, Video } from './api'
+import { useVideoVolume } from './loudness'
 
 const COLS = ['#31d843', '#4be03a', '#8fe02e', '#d8e022', '#ffc41a', '#ff8a1a', '#ff3b2f']
 const hue = (id: number) => (id * 67 + 20) % 360
@@ -395,12 +396,7 @@ export default function Kid() {
     }
   }
 
-  useEffect(() => {
-    const v = vref.current
-    if (!v) return
-    v.muted = false
-    v.volume = ((level + 1) / 7) ** 2
-  }, [level, st.seq, st.video])
+  useVideoVolume(vref, st.video, st.seq, ((level + 1) / 7) ** 2)
 
   useEffect(() => {
     setTuning(true)

@@ -143,6 +143,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("GET /api/videos/{vid}/stream", s.stream)
 	mux.HandleFunc("GET /api/videos/{vid}/crop", s.crop)
+	mux.HandleFunc("GET /api/videos/{vid}/loudness", s.loudness)
 }
 
 type searchResult struct {

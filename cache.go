@@ -137,6 +137,7 @@ func (c *Cache) run(ctx context.Context, j *job, key string, height int, preview
 			c.evictPreviews(j.final)
 		} else {
 			c.Crop(j.id)
+			c.MeasureLoudness(j.id)
 			c.evict(j.final)
 		}
 	}
@@ -221,6 +222,7 @@ func (c *Cache) evict(keep string) {
 		if os.Remove(x.path) == nil {
 			total -= x.size
 			os.Remove(strings.TrimSuffix(x.path, ".mp4") + ".crop")
+			os.Remove(strings.TrimSuffix(x.path, ".mp4") + ".loud")
 		}
 	}
 }
