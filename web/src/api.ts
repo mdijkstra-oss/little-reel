@@ -1,7 +1,7 @@
 export type Channel = { id: number; name: string; icon: string; count: number }
 export type Video = { id: string; title: string; channel: string; duration: number }
 export type SearchResult = Video & { thumb: string }
-export type Status = { tool: string; percent: number; ready: boolean; error?: string }
+export type Status = { tool: string; percent: number; ready: boolean; error?: string; host?: string }
 
 export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
   const r = await fetch(path, {

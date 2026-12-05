@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './kid.css'
 import { api, Channel, SearchResult, Status, Video } from './api'
-import { useVideoVolume } from './loudness'
+import { gainOf, useVideoVolume } from './loudness'
 
 const COLS = ['#31d843', '#4be03a', '#8fe02e', '#d8e022', '#ffc41a', '#ff8a1a', '#ff3b2f']
 const hue = (id: number) => (id * 67 + 20) % 360
@@ -47,7 +47,7 @@ const paintSky = (el: HTMLElement, t: number) => {
   el.style.setProperty('--stars', String(clamp((t - 0.55) / 0.45)))
 }
 
-type Play = { on: boolean; channel: number; video: string; paused: boolean; seq: number; dim?: number; vol?: number; lib?: number; boot?: string; update?: boolean; updating?: boolean }
+type Play = { on: boolean; channel: number; video: string; next?: string; paused: boolean; seq: number; dim?: number; vol?: number; lib?: number; boot?: string; update?: boolean; updating?: boolean }
 const OFF: Play = { on: false, channel: 0, video: '', paused: false, seq: 0 }
 
 function usePlay(session: string) {
@@ -95,6 +95,41 @@ const CARD = { w: 272, h: 153, pad: 20 }
 const CARD_SCALE = CARD.w / BOX.w
 const CARD_Y = (BOX.h - CARD.h) / 2
 
+const crops = new Map<string, Promise<Crop | null>>()
+const knownCrops = new Map<string, Crop | null>()
+
+// cropOf asks the server once per video. A zero crop means the server gave up waiting, so it is asked again later.
+function cropOf(id: string): Promise<Crop | null> {
+  let p = crops.get(id)
+  if (!p) {
+    p = api<Crop>('GET', '/api/videos/' + id + '/crop').then(
+      (c) => {
+        if (c.iw > 0) knownCrops.set(id, c)
+        else crops.delete(id)
+        return c
+      },
+      () => {
+        crops.delete(id)
+        return null
+      },
+    )
+    crops.set(id, p)
+  }
+  return p
+}
+
+// YouTube thumbnails are always 16:9, with the video's own shape letterboxed into them. This maps the crop of
+// the video onto the thumbnail, so the thumbnail fills the same screen shape as the video.
+function thumbStyle(crop: Crop | null | undefined, box: Box): React.CSSProperties {
+  if (!crop || crop.iw <= 0 || crop.ih <= 0) return {}
+  const t = BOX.w / BOX.h
+  const tw = Math.max(crop.iw, crop.ih * t)
+  const th = tw / t
+  const c = { iw: tw, ih: th, w: crop.w, h: crop.h, x: crop.x + (tw - crop.iw) / 2, y: crop.y + (th - crop.ih) / 2 }
+  const { transition, ...s } = videoStyle(c, box)
+  return s
+}
+
 // Zooms to the real picture of videos with black bars baked in. undefined = not known yet: stay hidden.
 function videoStyle(crop: Crop | null | undefined, box: Box): React.CSSProperties {
   if (crop === undefined) return { opacity: 0 }
@@ -123,15 +158,12 @@ function screenBox(crop: Crop | null | undefined): Box {
 }
 
 // While a video loads: its thumbnail, slightly dimmed, with bouncing dots. Fades out once it plays.
-function Preview({ id, loading }: { id: string; loading: boolean }) {
+function Preview({ id, show, crop, box }: { id: string; show: boolean; crop: Crop | null | undefined; box: Box }) {
   const [ok, setOk] = useState(true)
-  const [gone, setGone] = useState(false)
   useEffect(() => setOk(true), [id])
-  useEffect(() => { if (loading) setGone(false) }, [loading])
-  if (gone) return null
   return (
-    <div className={'preview' + (loading ? '' : ' done')} onTransitionEnd={() => !loading && setGone(true)}>
-      {ok && id && <img src={`/thumbs/${id}.jpg`} alt="" onError={() => setOk(false)} />}
+    <div className={'preview' + (show ? '' : ' done')}>
+      {ok && id && <img src={`/thumbs/${id}.jpg`} alt="" style={thumbStyle(crop, box)} onError={() => setOk(false)} />}
     </div>
   )
 }
@@ -209,6 +241,7 @@ export default function Kid() {
   const [all, setAll] = useState<Channel[]>([])
   const [loaded, setLoaded] = useState(false)
   const [tuning, setTuning] = useState(false)
+  const [slow, setSlow] = useState(false)
   const [open, setOpen] = useState(false)
   const kidRef = useRef<HTMLDivElement>(null)
   const [dragBright, setDragBright] = useState<number | null>(null)
@@ -243,6 +276,10 @@ export default function Kid() {
   const creating = useRef<Promise<number> | null>(null)
 
   const tuneStart = useRef(0)
+  const blipMin = useRef(0)
+  const prevPlay = useRef<{ channel: number; video: string } | null>(null)
+  const pickedAt = useRef(0)
+  const lastBox = useRef<Box>(BOX)
   const errors = useRef(0)
   const volDrag = useRef(false)
   const scrollX = useRef(0)
@@ -331,6 +368,7 @@ export default function Kid() {
       while (!stop) {
         const s = await api<Status>('GET', '/api/status').catch(() => null)
         if (s) setSetup(s)
+        if (s?.host) document.title = 'Little Reel: ' + s.host
         if (s?.ready) return
         await new Promise((r) => setTimeout(r, 1000))
       }
@@ -398,12 +436,22 @@ export default function Kid() {
 
   useVideoVolume(vref, st.video, st.seq, ((level + 1) / 7) ** 2)
 
+  // Every switch turns the tube off like an old CRT (the picture folds into a line) and on again. The screen changes
+  // shape during that same motion: the fold starts it and the picture unfolds into the new shape. A restart is the shortest, a playlist change the longest. When
+  // the video is slow to start the tube comes on with its thumbnail; a card picked from the program list shows its
+  // thumbnail at once.
   useEffect(() => {
+    const p = prevPlay.current
+    prevPlay.current = { channel: st.channel, video: st.video }
+    blipMin.current = p?.video === st.video ? 260 : !p || p.channel !== st.channel ? 520 : 330
     setTuning(true)
     tuneStart.current = Date.now()
     setBlocked(false)
     setFailed(false)
     errors.current = 0
+    setSlow(Date.now() - pickedAt.current < 2000)
+    const t = setTimeout(() => setSlow(true), 700)
+    return () => clearTimeout(t)
   }, [st.seq])
 
   useEffect(() => {
@@ -416,12 +464,16 @@ export default function Kid() {
   useEffect(() => {
     if (!st.video) return
     let stale = false
-    setCrop(undefined)
-    api<Crop>('GET', '/api/videos/' + st.video + '/crop')
-      .then((c) => !stale && setCrop(c))
-      .catch(() => !stale && setCrop(null))
+    setCrop(knownCrops.has(st.video) ? knownCrops.get(st.video) : undefined)
+    cropOf(st.video).then((c) => !stale && setCrop(c))
     return () => { stale = true }
   }, [st.video])
+
+  useEffect(() => {
+    if (!st.next || admin) return
+    cropOf(st.next)
+    gainOf(st.next).catch(() => {})
+  }, [st.next, admin])
 
   // Changing channel while the program list is open closes it.
   useEffect(() => {
@@ -430,7 +482,11 @@ export default function Kid() {
 
   const loading = !admin && !!st.video && (tuning || crop === undefined)
   const dead = standBy || !!st.updating
-  const box = !admin && st.video && !loading && !browse && !zoomFrom && !dead ? screenBox(crop) : BOX
+  const shut = !admin && !st.paused && !blocked && !dead && !slow && (crop === undefined || tuning)
+  // Until the new video's shape is known the screen keeps the old one, so it never jumps to 16:9 and back.
+  const target = crop === undefined ? lastBox.current : screenBox(crop)
+  const box = !admin && st.video && !browse && !zoomFrom && !dead ? target : BOX
+  lastBox.current = box
   const showPlay = !admin && (!st.video || st.paused || blocked) && !browse
 
   const act = {
@@ -481,6 +537,7 @@ export default function Kid() {
     const k = s.width / BOX.w
     resetVidBox()
     setZoomFrom({ x: (c.left - s.left) / k, y: (c.top - s.top) / k })
+    pickedAt.current = Date.now()
     setBrowse(false)
     act.video(v.id)
     requestAnimationFrame(() => requestAnimationFrame(() => setZoomFrom(null)))
@@ -909,27 +966,29 @@ export default function Kid() {
                     transition: zoomFrom ? 'none' : undefined,
                   }}
                 >
-                  {st.video && (
-                    <video
-                      key={st.seq}
-                      ref={vref}
-                      src={'/api/videos/' + st.video + '/stream'}
-                      autoPlay
-                      playsInline
-                      style={videoStyle(crop, box)}
-                      onCanPlay={(e) => !st.paused && e.currentTarget.paused && e.currentTarget.play().catch(() => setBlocked(true))}
-                      onPlaying={() => {
-                        errors.current = 0
-                        setTimeout(() => setTuning(false), Math.max(0, 300 - (Date.now() - tuneStart.current)))
-                      }}
-                      onEnded={() => plays && send({ cmd: 'ended', seq: st.seq })}
-                      onError={() => {
-                        setFailed(true)
-                      if (plays && ++errors.current <= 3) setTimeout(act.next, 1500)
-                      }}
-                    />
-                  )}
-                  <Preview id={st.video} loading={loading} />
+                  <div className={'tube' + (shut ? ' off' : '')}>
+                    {st.video && (
+                      <video
+                        key={st.seq}
+                        ref={vref}
+                        src={'/api/videos/' + st.video + '/stream'}
+                        autoPlay
+                        playsInline
+                        style={videoStyle(crop, box)}
+                        onCanPlay={(e) => !st.paused && e.currentTarget.paused && e.currentTarget.play().catch(() => setBlocked(true))}
+                        onPlaying={() => {
+                          errors.current = 0
+                          setTimeout(() => setTuning(false), Math.max(0, blipMin.current - (Date.now() - tuneStart.current)))
+                        }}
+                        onEnded={() => plays && send({ cmd: 'ended', seq: st.seq })}
+                        onError={() => {
+                          setFailed(true)
+                        if (plays && ++errors.current <= 3) setTimeout(act.next, 1500)
+                        }}
+                      />
+                    )}
+                    <Preview id={st.video} show={loading && (slow || st.paused || blocked)} crop={crop} box={box} />
+                  </div>
                 </div>
               )}
 

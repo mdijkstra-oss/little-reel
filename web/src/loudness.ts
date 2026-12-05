@@ -6,6 +6,18 @@ import { api } from './api'
 // so until then (a phone that may not autoplay sound) volume alone does what it can.
 
 let ctx: AudioContext | null | undefined
+const gains = new Map<string, Promise<number>>()
+
+// gainOf asks the server once per video. The TV also calls it for the next video, so the gain is ready at the switch.
+export function gainOf(id: string): Promise<number> {
+  let p = gains.get(id)
+  if (!p) {
+    p = api<{ gain: number }>('GET', '/api/videos/' + id + '/loudness').then((l) => l.gain || 0)
+    p.catch(() => gains.delete(id))
+    gains.set(id, p)
+  }
+  return p
+}
 const routed = new WeakMap<HTMLMediaElement, GainNode>()
 
 function audio(): AudioContext | null {
@@ -41,8 +53,8 @@ export function useVideoVolume(vref: RefObject<HTMLVideoElement | null>, video: 
     let stale = false
     setGain(null)
     const t = setTimeout(() => !stale && setGain((g) => g ?? 0), 3000)
-    api<{ gain: number }>('GET', '/api/videos/' + video + '/loudness')
-      .then((l) => !stale && setGain(l.gain || 0))
+    gainOf(video)
+      .then((g) => !stale && setGain(g))
       .catch(() => !stale && setGain(0))
     return () => {
       stale = true

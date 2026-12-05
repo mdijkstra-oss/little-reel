@@ -22,6 +22,8 @@ type PlayState struct {
 	Dim float64 `json:"dim"`
 	// Vol is the shared volume level, 0 to 6. Nil until someone sets it, so pages fall back to their default.
 	Vol *int `json:"vol,omitempty"`
+	// Next is the video that plays after this one, so a TV can get its shape and loudness ahead of time.
+	Next string `json:"next,omitempty"`
 }
 
 type Cmd struct {
@@ -312,8 +314,11 @@ func (h *Hub) advance(s *Session, d int) {
 func (h *Hub) play(s *Session, ch int64, id string) {
 	s.st = PlayState{On: true, Channel: ch, Video: id, Paused: false, Seq: s.st.Seq + 1, Dim: s.st.Dim, Vol: s.st.Vol}
 	// Long videos start within seconds anyway; prefetching them would download hours of video.
-	if nid, ok := h.step(s, ch, id, 1); ok && nid != id && h.tools.Ready() && h.store.Duration(nid) <= 30*60 {
-		h.cache.Prefetch(nid)
+	if nid, ok := h.step(s, ch, id, 1); ok && nid != id {
+		s.st.Next = nid
+		if h.tools.Ready() && h.store.Duration(nid) <= 30*60 {
+			h.cache.Prefetch(nid)
+		}
 	}
 	s.publishLocked()
 }

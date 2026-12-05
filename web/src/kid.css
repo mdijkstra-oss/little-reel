@@ -195,3 +195,11 @@
  filter:brightness(calc(1 - var(--dark) * .18)) saturate(calc(1 - var(--dark) * .1))}
 .dial::before{content:"";position:absolute;inset:-14px -28px -14px -10px}
 .dim{position:fixed;inset:0;background:#000;pointer-events:none;z-index:1000}
+.tube{position:absolute;inset:0;animation:crt-on .36s ease-out both}
+.tube.off{animation:crt-off .25s ease-in both}
+.tube::after{content:"";position:absolute;inset:0;z-index:3;background:#f4fbff;pointer-events:none;animation:glow-on .36s ease-out both}
+.tube.off::after{animation:glow-off .25s ease-in both}
+@keyframes crt-off{0%{transform:scale(1,1);opacity:1}62%{transform:scale(1,.016);opacity:1}100%{transform:scale(.3,.016);opacity:.3}}
+@keyframes crt-on{0%{transform:scale(.3,.016);opacity:.3}32%{transform:scale(1,.016);opacity:1}100%{transform:scale(1,1);opacity:1}}
+@keyframes glow-off{0%{opacity:0}62%{opacity:.62}100%{opacity:.62}}
+@keyframes glow-on{0%{opacity:.62}32%{opacity:.62}100%{opacity:0}}

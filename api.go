@@ -43,7 +43,12 @@ func chanID(r *http.Request) int64 {
 
 func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/status", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, s.tools.Status())
+		h, _ := os.Hostname()
+		h, _, _ = strings.Cut(h, ".")
+		writeJSON(w, 200, struct {
+			Status
+			Host string `json:"host"`
+		}{s.tools.Status(), h})
 	})
 	mux.HandleFunc("GET /api/search", s.search)
 	mux.HandleFunc("GET /api/state", s.state)
